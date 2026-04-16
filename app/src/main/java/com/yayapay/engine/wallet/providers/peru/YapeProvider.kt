@@ -26,8 +26,10 @@ class YapeProvider @Inject constructor() : WalletProvider {
         private val PATTERN_HAS_RECIBIDO = Regex("""Has\s+recibido\s+$AMOUNT\s+de\s+(.+)""", RegexOption.IGNORE_CASE)
         // "Juan te yapeo S/ 25.50"
         private val PATTERN_TE_YAPEO = Regex("""(.+?)\s+te\s+yapeo\s+$AMOUNT""", RegexOption.IGNORE_CASE)
+        // "Manuel Guz* te envió un pago por S/ 1. El cód..." (newer Yape format)
+        private val PATTERN_TE_ENVIO_PAGO = Regex("""(.+?)\s+te\s+envi[oó]\s+un\s+pago\s+por\s+$AMOUNT""", RegexOption.IGNORE_CASE)
 
-        private val NORMAL_PATTERNS = listOf(PATTERN_TE_ENVIO, PATTERN_RECIBISTE, PATTERN_TE_HAN_ENVIADO, PATTERN_TE_YAPEO)
+        private val NORMAL_PATTERNS = listOf(PATTERN_TE_ENVIO, PATTERN_RECIBISTE, PATTERN_TE_HAN_ENVIADO, PATTERN_TE_YAPEO, PATTERN_TE_ENVIO_PAGO)
         private val SWAPPED_PATTERNS = listOf(PATTERN_HAS_RECIBIDO)
     }
 

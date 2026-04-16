@@ -18,14 +18,26 @@ class UniversalNotificationListener : Hilt_UniversalNotificationListener() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        android.util.Log.i("NotificationListener", ">>> onNotificationPosted pkg=${sbn?.packageName} id=${sbn?.id}")
         if (sbn == null) return
         serviceScope.launch {
             try {
+                android.util.Log.i("NotificationListener", ">>> Routing notification from ${sbn.packageName}")
+                if (!::notificationRouter.isInitialized) {
+                    android.util.Log.e("NotificationListener", ">>> notificationRouter NOT INITIALIZED (Hilt injection failed)")
+                    return@launch
+                }
                 notificationRouter.route(sbn)
+                android.util.Log.i("NotificationListener", ">>> Routing complete for ${sbn.packageName}")
             } catch (e: Exception) {
                 android.util.Log.e("NotificationListener", "Error routing notification", e)
             }
         }
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        android.util.Log.i("NotificationListener", ">>> LISTENER CONNECTED - ready to receive notifications")
     }
 
     override fun onDestroy() {
