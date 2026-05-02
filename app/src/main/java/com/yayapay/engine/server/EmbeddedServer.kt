@@ -8,8 +8,10 @@ import com.yayapay.engine.server.auth.RateLimiter
 import com.yayapay.engine.server.dto.errorResponse
 import com.yayapay.engine.data.local.db.WalletNotificationDao
 import com.yayapay.engine.engine.PaymentMatchingEngine
+import com.yayapay.engine.data.datastore.SettingsRepository
 import com.yayapay.engine.server.routes.healthRoutes
 import com.yayapay.engine.server.routes.paymentIntentRoutes
+import com.yayapay.engine.server.routes.settingsRoutes
 import com.yayapay.engine.server.routes.testRoutes
 import com.yayapay.engine.server.routes.walletRoutes
 import com.yayapay.engine.server.routes.webhookRoutes
@@ -48,7 +50,8 @@ class EmbeddedServer @Inject constructor(
     private val apiKeyDao: com.yayapay.engine.data.local.db.ApiKeyDao,
     private val notificationDao: WalletNotificationDao,
     private val matchingEngine: PaymentMatchingEngine,
-    private val idGenerator: IdGenerator
+    private val idGenerator: IdGenerator,
+    private val settings: SettingsRepository,
 ) {
     private var server: KtorEmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
     private var startTime: Long = 0
@@ -110,6 +113,7 @@ class EmbeddedServer @Inject constructor(
                     webhookRoutes(webhookEndpointDao, idGenerator)
                     walletRoutes(walletRegistry, packageManager)
                     testRoutes(notificationDao, matchingEngine)
+                    settingsRoutes(settings)
                 }
             }
         }.start(wait = false)

@@ -40,6 +40,20 @@ class UniversalNotificationListener : Hilt_UniversalNotificationListener() {
         android.util.Log.i("NotificationListener", ">>> LISTENER CONNECTED - ready to receive notifications")
     }
 
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        android.util.Log.w("NotificationListener", ">>> LISTENER DISCONNECTED - requesting rebind")
+        // Self-heal after Android revokes binding (memory pressure, OS update, MIUI freeze).
+        // Without this the listener stays disconnected and payments are silently dropped.
+        try {
+            requestRebind(
+                android.content.ComponentName(this, UniversalNotificationListener::class.java)
+            )
+        } catch (e: Exception) {
+            android.util.Log.e("NotificationListener", "requestRebind failed", e)
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         serviceScope.cancel()

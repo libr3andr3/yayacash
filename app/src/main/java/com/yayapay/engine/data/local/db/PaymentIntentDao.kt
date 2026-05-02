@@ -76,4 +76,7 @@ interface PaymentIntentDao {
 
     @Query("SELECT * FROM payment_intents ORDER BY createdAt DESC LIMIT :limit")
     fun recentIntents(limit: Int = 10): Flow<List<PaymentIntentEntity>>
+
+    @Query("SELECT COUNT(*) FROM payment_intents WHERE status IN ('CREATED', 'PENDING')")
+    suspend fun countPendingNow(): Int
 }
