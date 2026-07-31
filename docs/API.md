@@ -4,12 +4,12 @@ YayaPay turns an Android phone into a payment gateway. Wallet apps (Yape, Plin, 
 
 The shape mirrors Stripe: payment intents, idempotency keys, signed webhooks. If you've integrated Stripe, you can integrate this in 30 minutes.
 
-Base URL is whatever exposes the phone — over USB it's `http://localhost:8080` after `adb forward tcp:8080 tcp:8080`. Over the internet it's whatever public host fronts the relay tunnel.
+Base URL is whatever exposes the phone — over USB it's `http://localhost:8080` after `adb forward tcp:8080 tcp:8080`. Over the internet configure your own reverse proxy or tunnel to the phone's port 8080.
 
 ## Quickstart
 
 ```bash
-PHONE=http://localhost:8080  # or your relay's public URL
+PHONE=http://localhost:8080  # or your public URL
 
 # 1. Bootstrap the first API key (no auth, only works if zero keys exist).
 KEY=$(curl -s -X POST $PHONE/bootstrap | jq -r .apiKey)
@@ -128,7 +128,7 @@ No auth. Returns version, uptime, listener status, local IP.
 ### Internal / dev
 
 - `POST /v1/test/simulate_notification` — inject a synthetic wallet notification end-to-end through the matching engine. Body: `{walletType, senderName, amount, currency}`. Use during integration to drive `succeeded` webhooks without a real customer.
-- `GET /v1/settings`, `POST /v1/settings/relay`, `POST /v1/settings/heartbeat` — operator-side config for the relay tunnel and heartbeat monitor.
+- `GET /v1/settings`, `POST /v1/settings/heartbeat` — operator-side config for the heartbeat monitor.
 
 ## Webhooks
 

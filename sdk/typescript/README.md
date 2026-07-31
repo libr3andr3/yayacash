@@ -18,7 +18,7 @@ npm install /path/to/yayapay/sdk/typescript
 import { YayaPay, yayapayWebhook } from "@yayapay/sdk";
 
 const yp = new YayaPay({
-  baseUrl: process.env.YAYAPAY_URL!,   // e.g. http://phone.local:8080 or your relay public URL
+  baseUrl: process.env.YAYAPAY_URL!,   // e.g. http://phone.local:8080 or your public URL
   apiKey: process.env.YAYAPAY_KEY!,
 });
 

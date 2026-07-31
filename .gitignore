@@ -15,3 +15,7 @@ local.properties
 *.dex
 *.class
 *.log
+server/node_modules/
+server/dist/
+server/data/
+.env

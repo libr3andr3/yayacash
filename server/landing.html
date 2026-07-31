@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>yaya.cash — Pagos que activan máquinas</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    background: #0a0a0a;
+    color: #e0e0e0;
+    line-height: 1.6;
+  }
+  .hero {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 2rem;
+    background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #0a0a0a 100%);
+  }
+  h1 {
+    font-size: clamp(2.5rem, 8vw, 5rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #00ff88, #00ccff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 1rem;
+  }
+  .subtitle {
+    font-size: clamp(1.1rem, 3vw, 1.5rem);
+    color: #999;
+    max-width: 600px;
+    margin-bottom: 2.5rem;
+  }
+  .cta {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .btn {
+    padding: 0.85rem 2rem;
+    border-radius: 8px;
+    font-size: 1.05rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .btn:hover { transform: translateY(-2px); }
+  .btn-primary {
+    background: #00ff88;
+    color: #0a0a0a;
+    box-shadow: 0 0 30px rgba(0,255,136,0.25);
+  }
+  .btn-secondary {
+    background: transparent;
+    color: #00ccff;
+    border: 2px solid #00ccff;
+  }
+  .btn-login {
+    padding: 1.1rem 3.5rem;
+    border-radius: 12px;
+    font-size: 1.3rem;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    background: linear-gradient(135deg, #00ff88, #00ccff);
+    color: #0a0a0a;
+    box-shadow: 0 0 40px rgba(0,255,136,0.35);
+    transition: transform 0.15s, box-shadow 0.15s;
+    letter-spacing: 0.02em;
+  }
+  .btn-login:hover { transform: translateY(-3px); box-shadow: 0 0 60px rgba(0,255,136,0.5); }
+
+  .top-nav {
+    position: fixed;
+    top: 0; right: 0;
+    padding: 1.25rem 2rem;
+    z-index: 10;
+  }
+  .top-nav a {
+    color: #00ff88;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.95rem;
+    padding: 0.5rem 1.25rem;
+    border: 2px solid #00ff88;
+    border-radius: 8px;
+    transition: background 0.15s;
+  }
+  .top-nav a:hover { background: rgba(0,255,136,0.1); }
+
+  section {
+    padding: 5rem 2rem;
+    max-width: 1000px;
+    margin: 0 auto;
+  }
+  h2 {
+    font-size: 2rem;
+    font-weight: 700;
+    margin-bottom: 2rem;
+    text-align: center;
+    color: #fff;
+  }
+  h3 {
+    font-size: 1.2rem;
+    font-weight: 600;
+    color: #00ff88;
+    margin-bottom: 0.5rem;
+  }
+
+  .how-it-works {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 2rem;
+  }
+  .step {
+    background: #111;
+    border: 1px solid #222;
+    border-radius: 12px;
+    padding: 2rem;
+    text-align: center;
+  }
+  .step-num {
+    display: inline-block;
+    width: 48px;
+    height: 48px;
+    line-height: 48px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #00ff88, #00ccff);
+    color: #0a0a0a;
+    font-weight: 800;
+    font-size: 1.3rem;
+    margin-bottom: 1rem;
+  }
+  .step p { color: #888; margin-top: 0.5rem; }
+
+  .features {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 1.5rem;
+  }
+  .feature {
+    background: #111;
+    border: 1px solid #222;
+    border-radius: 8px;
+    padding: 1.5rem;
+  }
+  .feature p { color: #888; font-size: 0.95rem; }
+
+  .wallets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    justify-content: center;
+    margin-top: 2rem;
+  }
+  .wallet-badge {
+    background: #1a1a2e;
+    border: 1px solid #333;
+    border-radius: 6px;
+    padding: 0.5rem 1rem;
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: #ccc;
+  }
+
+  .code-block {
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 1.5rem;
+    overflow-x: auto;
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    font-size: 0.9rem;
+    line-height: 1.7;
+    color: #c9d1d9;
+    margin-top: 2rem;
+  }
+  .code-block .key { color: #ff7b72; }
+  .code-block .val { color: #a5d6ff; }
+  .code-block .cmd { color: #7ee787; }
+
+  footer {
+    text-align: center;
+    padding: 3rem 2rem;
+    color: #555;
+    font-size: 0.85rem;
+    border-top: 1px solid #1a1a1a;
+  }
+
+  @media (max-width: 600px) {
+    section { padding: 3rem 1rem; }
+    .cta { flex-direction: column; align-items: center; }
+  }
+</style>
+</head>
+<body>
+
+<div class="top-nav">
+  <a href="/dashboard">Acceder</a>
+</div>
+
+<section class="hero">
+  <h1>yaya.cash</h1>
+  <p class="subtitle">
+    Convierte cualquier teléfono Android en un punto de cobro.
+    Tus clientes pagan con Yape, Plin, Nequi o Pix y tus máquinas se activan al instante.
+  </p>
+  <a href="/dashboard" class="btn-login">Acceder a mi panel</a>
+  <div class="cta" style="margin-top:1.5rem">
+    <a href="#como-funciona" class="btn btn-secondary">Cómo funciona</a>
+  </div>
+</section>
+
+<section id="como-funciona">
+  <h2>Cómo funciona</h2>
+  <div class="how-it-works">
+    <div class="step">
+      <div class="step-num">1</div>
+      <h3>Instala YayaPay</h3>
+      <p>Descarga la app en un Android, crea tu cuenta y vincula el teléfono como tenant en yaya.cash.</p>
+    </div>
+    <div class="step">
+      <div class="step-num">2</div>
+      <h3>Registra tus máquinas</h3>
+      <p>Conecta tus ESP32 con WiFi. Cada máquina se registra con su ID y aparece en tu panel.</p>
+    </div>
+    <div class="step">
+      <div class="step-num">3</div>
+      <h3>El cliente paga</h3>
+      <p>Tu cliente transfiere por Yape, Plin, Pix o cualquier billetera soportada. YayaPay detecta el pago por notificación.</p>
+    </div>
+    <div class="step">
+      <div class="step-num">4</div>
+      <h3>La máquina se activa</h3>
+      <p>yaya.cash recibe el pago y envía la orden de desbloqueo al ESP32. La máquina se enciende por el tiempo configurado.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Billeteras soportadas</h2>
+  <p style="text-align:center;color:#888;margin-bottom:1rem;">
+    YayaPay lee las notificaciones de estas apps. Solo necesitas tenerlas instaladas en el mismo teléfono.
+  </p>
+  <div class="wallets">
+    <span class="wallet-badge">🇵🇪 Yape</span>
+    <span class="wallet-badge">🇵🇪 Plin</span>
+    <span class="wallet-badge">🇨🇴 Nequi</span>
+    <span class="wallet-badge">🇨🇴 Daviplata</span>
+    <span class="wallet-badge">🇧🇷 Pix (Nubank)</span>
+    <span class="wallet-badge">🇧🇷 Pix (Itaú)</span>
+    <span class="wallet-badge">🇧🇷 Pix (Bradesco)</span>
+    <span class="wallet-badge">🇧🇷 Pix (Inter)</span>
+    <span class="wallet-badge">🇲🇽 MercadoPago</span>
+    <span class="wallet-badge">🇲🇽 CoDi / DiMo</span>
+    <span class="wallet-badge">🇦🇷 MercadoPago</span>
+    <span class="wallet-badge">🇨🇱 MercadoPago</span>
+  </div>
+</section>
+
+<section style="background:#0d0d0d;">
+  <h2>Para desarrolladores</h2>
+  <p style="text-align:center;color:#888;margin-bottom:1.5rem;">
+    La API de yaya.cash te permite crear usuarios, registrar máquinas y disparar desbloqueos desde tu backend.
+  </p>
+  <div class="features">
+    <div class="feature">
+      <h3>Registro de usuario</h3>
+      <p>Crea cuentas programáticamente con <code>POST /api/auth/register</code>. Cada usuario recibe una API key.</p>
+    </div>
+    <div class="feature">
+      <h3>Vinculación de tenant</h3>
+      <p>El teléfono Android se vincula con <code>POST /api/tenants/enroll</code>. Un usuario puede tener varios tenants.</p>
+    </div>
+    <div class="feature">
+      <h3>Notificación de pagos</h3>
+      <p>Cuando YayaPay detecta un pago, llama a <code>POST /api/payments</code>. Si hay una máquina en línea, se desbloquea automáticamente.</p>
+    </div>
+    <div class="feature">
+      <h3>WebSocket para máquinas</h3>
+      <p>Los ESP32 se conectan por <code>/ws/machine</code>. Reciben comandos de desbloqueo en tiempo real.</p>
+    </div>
+  </div>
+
+  <div class="code-block">
+<span class="cmd"># 1. Crear cuenta</span>
+curl -X POST https://yaya.cash/api/auth/register \
+  -H <span class="val">"Content-Type: application/json"</span> \
+  -d <span class="val">'{"userId":"mi-negocio","password":"secreto123"}'</span>
+
+<span class="cmd"># 2. Vincular teléfono Android (tenant)</span>
+curl -X POST https://yaya.cash/api/tenants/enroll \
+  -H <span class="val">"Authorization: Bearer ysk_..."</span> \
+  -d <span class="val">'{"deviceId":"android-abc123","deviceName":"Tienda Centro"}'</span>
+
+<span class="cmd"># 3. Registrar máquina</span>
+curl -X POST https://yaya.cash/api/machines \
+  -H <span class="val">"Authorization: Bearer ysk_..."</span> \
+  -d <span class="val">'{"machineId":"arcade-01","name":"Arcade #1","location":"Lima Centro"}'</span>
+  </div>
+</section>
+
+<section>
+  <h2>¿Qué necesitas?</h2>
+  <div class="how-it-works">
+    <div class="step">
+      <div class="step-num">📱</div>
+      <h3>Un Android</h3>
+      <p>Cualquier teléfono con Android 8+. Lo dejas conectado a WiFi y corriente. No necesita SIM.</p>
+    </div>
+    <div class="step">
+      <div class="step-num">🔌</div>
+      <h3>ESP32 + Relé</h3>
+      <p>Un microcontrolador ESP32 con WiFi y un módulo relé para activar tu máquina. Te damos el firmware.</p>
+    </div>
+    <div class="step">
+      <div class="step-num">💳</div>
+      <h3>Billetera instalada</h3>
+      <p>Yape, Plin, o la que uses. La app de la billetera debe estar instalada en el mismo Android.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  yaya.cash &copy; 2026 — Pagos sin fricción para máquinas recreativas, lavanderías, fotocopiadoras y más.
+  <br>
+  <a href="https://github.com/libr3andr3/yaya-os" style="color:#555;">GitHub</a>
+  &nbsp;·&nbsp;
+  <a href="/api/health" style="color:#555;">API Status</a>
+</footer>
+
+</body>
+</html>

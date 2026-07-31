@@ -7,11 +7,11 @@ plugins {
 }
 
 android {
-    namespace = "com.yayapay.engine"
+    namespace = "com.yayacash.engine"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.yayapay.engine"
+        applicationId = "com.yayacash.engine"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
@@ -93,7 +93,7 @@ dependencies {
     // Kotlinx Serialization
     implementation(libs.kotlinx.serialization.json)
 
-    // OkHttp (webhook delivery + relay)
+    // OkHttp (webhook delivery)
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
 
