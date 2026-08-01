@@ -81,10 +81,10 @@ fun Route.settingsRoutes(
     if (yayaCashClient != null) {
         post("/settings/yayacash/enroll") {
             val cfg = settings.currentYayaCashConfig()
-            if (!cfg.hasUserId) {
+            if (cfg.url.isBlank() || cfg.apiKey.isBlank()) {
                 call.respond(
                     HttpStatusCode.BadRequest,
-                    mapOf("error" to "Set url and userId first via POST /v1/settings/yayacash")
+                    mapOf("error" to "Log in to yaya.cash in the app first — enrollment needs a stored API key")
                 )
                 return@post
             }
@@ -94,7 +94,7 @@ fun Route.settingsRoutes(
             val result = runBlocking {
                 yayaCashClient.enroll(
                     baseUrl = cfg.url,
-                    userId = cfg.userId,
+                    apiKey = cfg.apiKey,
                     deviceId = req.deviceId,
                     deviceName = req.deviceName,
                 )
@@ -103,13 +103,13 @@ fun Route.settingsRoutes(
             result.fold(
                 onSuccess = { resp ->
                     runBlocking {
-                        settings.setYayaCashEnrollment(resp.apiKey, resp.tenantId)
+                        settings.setYayaCashEnrollment(cfg.apiKey, resp.tenantId)
                     }
                     call.respond(
                         HttpStatusCode.Created,
                         mapOf(
                             "tenantId" to resp.tenantId,
-                            "apiKey" to resp.apiKey,
+                            "userId" to resp.userId,
                             "message" to resp.message,
                         )
                     )
