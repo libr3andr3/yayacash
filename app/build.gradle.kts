@@ -12,7 +12,11 @@ android {
 
     defaultConfig {
         applicationId = "com.yayacash.engine"
-        minSdk = 26
+        // Android 6.0. The lowest level where both the notification-listener
+        // settings screen (API 22) and the doze whitelist (API 23) exist, so
+        // the whole setup flow works. API 21/22 is ~0.3% of live devices and
+        // cannot complete setup without hidden-component intents.
+        minSdk = 23
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
@@ -37,6 +41,9 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // Ktor and kotlinx use java.time / java.util.function, which only exist
+        // natively from API 26. Desugaring backports them to older devices.
+        isCoreLibraryDesugaringEnabled = true
     }
     buildFeatures {
         compose = true
@@ -52,6 +59,8 @@ room {
 }
 
 dependencies {
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)

@@ -1,11 +1,16 @@
 package com.yayacash.engine
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
@@ -30,9 +35,17 @@ class MainActivity : Hilt_MainActivity() {
 
     @Inject lateinit var apiKeyDao: ApiKeyDao
 
+    private val requestNotificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            // The foreground-service notification is how the operator sees the
+            // engine is alive. Denial does not stop the service, so just log it.
+            Log.i("YayaCash", "POST_NOTIFICATIONS granted=$granted")
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        ensureNotificationPermission()
 
         setContent {
             YayaCashTheme {
@@ -45,7 +58,10 @@ class MainActivity : Hilt_MainActivity() {
 
                     LaunchedEffect(Unit) {
                         // Always start the server — health endpoint works without API key
-                        startForegroundService(Intent(this@MainActivity, YayaCashForegroundService::class.java))
+                        ContextCompat.startForegroundService(
+                            this@MainActivity,
+                            Intent(this@MainActivity, YayaCashForegroundService::class.java)
+                        )
                         try {
                             val hasKeys = withContext(Dispatchers.IO) { apiKeyDao.countActive() > 0 }
                             Log.d("YayaCash", "Setup check: hasKeys=$hasKeys")
@@ -65,5 +81,18 @@ class MainActivity : Hilt_MainActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * POST_NOTIFICATIONS is only a runtime permission from API 33. Below that
+     * it is granted at install time and requesting it throws.
+     */
+    private fun ensureNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 }

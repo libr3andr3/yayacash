@@ -1,12 +1,15 @@
 package com.yayacash.engine.service
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
 import com.yayacash.engine.R
 import com.yayacash.engine.engine.IntentExpirationManager
 import com.yayacash.engine.server.EmbeddedServer
@@ -30,23 +33,35 @@ class YayaCashForegroundService : Hilt_YayaCashForegroundService() {
     override fun onCreate() {
         super.onCreate()
 
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            getString(R.string.notification_channel_service),
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = getString(R.string.notification_channel_service_desc)
-        }
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        // NotificationManagerCompat no-ops the channel on API < 26, where
+        // channels do not exist.
+        NotificationManagerCompat.from(this).createNotificationChannel(
+            NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
+                .setName(getString(R.string.notification_channel_service))
+                .setDescription(getString(R.string.notification_channel_service_desc))
+                .build()
+        )
 
-        val notification = Notification.Builder(this, CHANNEL_ID)
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("YayaCash")
             .setContentText(getString(R.string.notification_service_running, SERVER_PORT))
-            .setSmallIcon(android.R.drawable.ic_menu_manage)
+            .setSmallIcon(R.drawable.ic_notification)
             .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
 
-        startForeground(NOTIFICATION_ID, notification)
+        // From API 29 the foreground service type must be passed explicitly;
+        // ServiceCompat picks the right overload per version.
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION_ID,
+            notification,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            } else {
+                0
+            }
+        )
 
         // Partial wake lock keeps CPU live so the embedded server
         // survives doze. Foreground service alone is not sufficient on MIUI.
