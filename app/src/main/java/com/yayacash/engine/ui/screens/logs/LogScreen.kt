@@ -19,6 +19,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.yayacash.engine.R
+import com.yayacash.engine.ui.labelRes
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -51,10 +54,10 @@ fun LogScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Transaction Log") },
+                title = { Text(stringResource(R.string.logs_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.settings_back))
                     }
                 }
             )
@@ -85,7 +88,7 @@ private fun IntentCard(intent: PaymentIntentEntity) {
             ) {
                 Text(intent.walletType.displayName, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    intent.status.name.lowercase(),
+                    stringResource(intent.status.labelRes()),
                     color = when (intent.status) {
                         PaymentIntentStatus.SUCCEEDED -> Color(0xFF4CAF50)
                         PaymentIntentStatus.EXPIRED, PaymentIntentStatus.FAILED -> Color(0xFFF44336)
@@ -97,7 +100,7 @@ private fun IntentCard(intent: PaymentIntentEntity) {
             Text("${intent.currency.symbol} ${intent.currency.toDisplayAmount(intent.amount)}", style = MaterialTheme.typography.bodyLarge)
             Text(intent.id, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             intent.senderName?.let {
-                Text("From: $it", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.logs_from, it), style = MaterialTheme.typography.bodySmall)
             }
         }
     }

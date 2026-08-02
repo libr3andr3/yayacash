@@ -26,6 +26,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.yayacash.engine.R
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,9 +65,9 @@ fun SetupScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("YayaCash Setup", style = MaterialTheme.typography.headlineLarge)
+        Text(stringResource(R.string.setup_title), style = MaterialTheme.typography.headlineLarge)
         Spacer(Modifier.height(8.dp))
-        Text("Step ${state.step + 1} of $TOTAL_STEPS", style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.setup_step_counter, state.step + 1, TOTAL_STEPS), style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(32.dp))
 
         when (state.step) {
@@ -82,29 +84,26 @@ fun SetupScreen(
 
 @Composable
 private fun NotificationAccessStep(context: Context, viewModel: SetupViewModel) {
-    Text("Grant Notification Access", style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.setup_notif_title), style = MaterialTheme.typography.titleMedium)
     Spacer(Modifier.height(8.dp))
-    Text("YayaCash needs to read wallet notifications to detect payments.")
+    Text(stringResource(R.string.setup_notif_body))
     Spacer(Modifier.height(16.dp))
     Button(onClick = {
         context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
     }) {
-        Text("Open Settings")
+        Text(stringResource(R.string.setup_notif_open))
     }
     Spacer(Modifier.height(8.dp))
     OutlinedButton(onClick = { viewModel.nextStep() }) {
-        Text("I've granted access")
+        Text(stringResource(R.string.setup_notif_done))
     }
 }
 
 @Composable
 private fun BatteryWhitelistStep(context: Context, viewModel: SetupViewModel) {
-    Text("Disable Battery Optimization", style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.setup_battery_title), style = MaterialTheme.typography.titleMedium)
     Spacer(Modifier.height(8.dp))
-    Text(
-        "Without this, the OS will freeze YayaCash overnight and you will silently miss payments. " +
-        "On Xiaomi/MIUI also enable Auto-start and lock the app in recents."
-    )
+    Text(stringResource(R.string.setup_battery_body))
     Spacer(Modifier.height(16.dp))
     Button(onClick = {
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -124,7 +123,7 @@ private fun BatteryWhitelistStep(context: Context, viewModel: SetupViewModel) {
             }
         }
     }) {
-        Text("Whitelist YayaCash")
+        Text(stringResource(R.string.setup_battery_whitelist))
     }
     Spacer(Modifier.height(8.dp))
     OutlinedButton(onClick = {
@@ -139,25 +138,25 @@ private fun BatteryWhitelistStep(context: Context, viewModel: SetupViewModel) {
             context.startActivity(intent)
         } catch (e: Exception) { }
     }) {
-        Text("MIUI Auto-start (if Xiaomi)")
+        Text(stringResource(R.string.setup_battery_miui))
     }
     Spacer(Modifier.height(8.dp))
     OutlinedButton(onClick = { viewModel.nextStep() }) {
-        Text("Continue")
+        Text(stringResource(R.string.common_continue))
     }
 }
 
 @Composable
 private fun ApiKeyStep(context: Context, state: SetupUiState, viewModel: SetupViewModel) {
-    Text("Generate API Key", style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.setup_apikey_title), style = MaterialTheme.typography.titleMedium)
     Spacer(Modifier.height(8.dp))
-    Text("Create your first API key to authenticate requests.")
+    Text(stringResource(R.string.setup_apikey_body))
     Spacer(Modifier.height(16.dp))
 
     if (state.generatedApiKey.isNotEmpty()) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("Your API Key (save it now!):", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.setup_apikey_savenow), style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(8.dp))
                 Text(state.generatedApiKey, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
             }
@@ -167,33 +166,30 @@ private fun ApiKeyStep(context: Context, state: SetupUiState, viewModel: SetupVi
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("API Key", state.generatedApiKey))
         }) {
-            Text("Copy to Clipboard")
+            Text(stringResource(R.string.setup_apikey_copy))
         }
         Spacer(Modifier.height(16.dp))
-        Button(onClick = { viewModel.nextStep() }) { Text("Next") }
+        Button(onClick = { viewModel.nextStep() }) { Text(stringResource(R.string.common_next)) }
     } else {
-        Button(onClick = { viewModel.generateApiKey() }) { Text("Generate API Key") }
+        Button(onClick = { viewModel.generateApiKey() }) { Text(stringResource(R.string.setup_apikey_generate)) }
     }
 }
 
 @Composable
 private fun YayaCashAuthStep(context: Context, state: SetupUiState, viewModel: SetupViewModel) {
-    Text("Conectar a yaya.cash", style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.setup_yayacash_title), style = MaterialTheme.typography.titleMedium)
     Spacer(Modifier.height(8.dp))
-    Text(
-        "Crea una cuenta o inicia sesión en yaya.cash para vincular este teléfono " +
-        "como tenant. Tus máquinas expendedoras se administran desde allí."
-    )
+    Text(stringResource(R.string.setup_yayacash_body))
     Spacer(Modifier.height(16.dp))
 
     if (state.yayaCashSuccess != null) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text(state.yayaCashSuccess, style = MaterialTheme.typography.titleSmall, color = Color(0xFF4CAF50))
+                Text(stringResource(state.yayaCashSuccess), style = MaterialTheme.typography.titleSmall, color = Color(0xFF4CAF50))
             }
         }
         Spacer(Modifier.height(16.dp))
-        Button(onClick = { viewModel.nextStep() }) { Text("Siguiente") }
+        Button(onClick = { viewModel.nextStep() }) { Text(stringResource(R.string.common_next)) }
         return
     }
 
@@ -204,7 +200,7 @@ private fun YayaCashAuthStep(context: Context, state: SetupUiState, viewModel: S
     OutlinedTextField(
         value = url,
         onValueChange = { viewModel.setYayaCashUrl(it); url = it },
-        label = { Text("Servidor yaya.cash") },
+        label = { Text(stringResource(R.string.setup_yayacash_server)) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth()
     )
@@ -212,7 +208,7 @@ private fun YayaCashAuthStep(context: Context, state: SetupUiState, viewModel: S
     OutlinedTextField(
         value = userId,
         onValueChange = { viewModel.setYayaCashUserId(it); userId = it },
-        label = { Text("Usuario") },
+        label = { Text(stringResource(R.string.setup_yayacash_user)) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth()
     )
@@ -220,7 +216,7 @@ private fun YayaCashAuthStep(context: Context, state: SetupUiState, viewModel: S
     OutlinedTextField(
         value = password,
         onValueChange = { viewModel.setYayaCashPassword(it); password = it },
-        label = { Text("Contraseña") },
+        label = { Text(stringResource(R.string.setup_yayacash_password)) },
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
         modifier = Modifier.fillMaxWidth()
@@ -230,7 +226,7 @@ private fun YayaCashAuthStep(context: Context, state: SetupUiState, viewModel: S
     if (state.yayaCashLoading) {
         CircularProgressIndicator()
         Spacer(Modifier.height(8.dp))
-        Text("Conectando...")
+        Text(stringResource(R.string.setup_yayacash_connecting))
     } else {
         val deviceId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -239,19 +235,19 @@ private fun YayaCashAuthStep(context: Context, state: SetupUiState, viewModel: S
                 enabled = url.isNotBlank() && userId.isNotBlank() && password.length >= 6,
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Crear cuenta")
+                Text(stringResource(R.string.setup_yayacash_register))
             }
             OutlinedButton(
                 onClick = { viewModel.loginAndEnroll(deviceId, "YayaCash Android") },
                 enabled = url.isNotBlank() && userId.isNotBlank() && password.isNotBlank(),
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Iniciar sesión")
+                Text(stringResource(R.string.setup_yayacash_login))
             }
         }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = { viewModel.skipYayaCash() }) {
-            Text("Omitir por ahora")
+            Text(stringResource(R.string.setup_yayacash_skip))
         }
     }
 
@@ -263,11 +259,11 @@ private fun YayaCashAuthStep(context: Context, state: SetupUiState, viewModel: S
 
 @Composable
 private fun ReadyStep(viewModel: SetupViewModel) {
-    Text("Listo!", style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.setup_ready_title), style = MaterialTheme.typography.titleMedium)
     Spacer(Modifier.height(8.dp))
-    Text("YayaCash iniciará el servidor de pagos y empezará a escuchar notificaciones.")
+    Text(stringResource(R.string.setup_ready_body))
     Spacer(Modifier.height(16.dp))
     Button(onClick = { viewModel.completeSetup() }) {
-        Text("Iniciar YayaCash")
+        Text(stringResource(R.string.setup_ready_start))
     }
 }

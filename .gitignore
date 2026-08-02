@@ -19,3 +19,8 @@ server/node_modules/
 server/dist/
 server/data/
 .env
+
+# Release signing — never commit these
+keystore.properties
+*.jks
+*.keystore

@@ -26,6 +26,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.yayacash.engine.R
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,10 +97,10 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
+                title = { Text(stringResource(R.string.settings_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.settings_back))
                     }
                 }
             )
@@ -112,7 +114,7 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item {
-                Text("API Keys", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.settings_apikeys), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
             }
 
@@ -121,7 +123,7 @@ fun SettingsScreen(
                 item {
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
-                            Text("New API Key (save now!):", style = MaterialTheme.typography.labelMedium)
+                            Text(stringResource(R.string.settings_newkey_savenow), style = MaterialTheme.typography.labelMedium)
                             Text(key, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -129,10 +131,10 @@ fun SettingsScreen(
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     clipboard.setPrimaryClip(ClipData.newPlainText("API Key", key))
                                 }) {
-                                    Text("Copy")
+                                    Text(stringResource(R.string.settings_copy))
                                 }
                                 OutlinedButton(onClick = { viewModel.clearNewKey() }) {
-                                    Text("Dismiss")
+                                    Text(stringResource(R.string.settings_dismiss))
                                 }
                             }
                         }
@@ -141,8 +143,9 @@ fun SettingsScreen(
             }
 
             item {
-                Button(onClick = { viewModel.createApiKey("API Key ${apiKeys.size + 1}") }) {
-                    Text("Create New Key")
+                val keyName = stringResource(R.string.settings_key_default_name, apiKeys.size + 1)
+                Button(onClick = { viewModel.createApiKey(keyName) }) {
+                    Text(stringResource(R.string.settings_create_key))
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -157,14 +160,14 @@ fun SettingsScreen(
                             Text(key.name, style = MaterialTheme.typography.bodyMedium)
                             Text(key.keyPrefix, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                             Text(
-                                if (key.active) "Active" else "Revoked",
+                                stringResource(if (key.active) R.string.settings_key_active else R.string.settings_key_revoked),
                                 color = if (key.active) Color(0xFF4CAF50) else Color(0xFFF44336),
                                 style = MaterialTheme.typography.labelSmall
                             )
                         }
                         if (key.active) {
                             OutlinedButton(onClick = { viewModel.revokeKey(key.id) }) {
-                                Text("Revoke")
+                                Text(stringResource(R.string.settings_revoke))
                             }
                         }
                     }

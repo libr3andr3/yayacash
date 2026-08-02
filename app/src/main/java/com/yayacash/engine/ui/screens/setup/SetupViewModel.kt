@@ -1,8 +1,11 @@
 package com.yayacash.engine.ui.screens.setup
 
+import android.content.Context
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.yayacash.engine.R
 import com.yayacash.engine.data.datastore.SettingsRepository
 import com.yayacash.engine.data.local.db.ApiKeyDao
 import com.yayacash.engine.data.model.ApiKeyEntity
@@ -10,6 +13,7 @@ import com.yayacash.engine.server.auth.ApiKeyAuth
 import com.yayacash.engine.util.IdGenerator
 import com.yayacash.engine.yayacash.YayaCashClient
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -25,12 +29,13 @@ data class SetupUiState(
     val yayaCashPassword: String = "",
     val yayaCashLoading: Boolean = false,
     val yayaCashError: String? = null,
-    val yayaCashSuccess: String? = null,
+    @StringRes val yayaCashSuccess: Int? = null,
     val yayaCashSkipped: Boolean = false,
 )
 
 @HiltViewModel
 class SetupViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val apiKeyDao: ApiKeyDao,
     private val idGenerator: IdGenerator,
     private val settings: SettingsRepository,
@@ -54,7 +59,7 @@ class SetupViewModel @Inject constructor(
             val hash = ApiKeyAuth.hashKey(rawKey)
             val entity = ApiKeyEntity(
                 id = idGenerator.apiKeyId(),
-                name = "Default",
+                name = context.getString(R.string.apikey_default_name),
                 keyHash = hash,
                 keyPrefix = rawKey.take(12) + "..."
             )
@@ -80,7 +85,7 @@ class SetupViewModel @Inject constructor(
                 // 1. Create account
                 val regResult = yayaCashClient.register(s.yayaCashUrl, s.yayaCashUserId, s.yayaCashPassword)
                 if (regResult.isFailure) {
-                    val msg = regResult.exceptionOrNull()?.message ?: "Error al crear cuenta"
+                    val msg = regResult.exceptionOrNull()?.message ?: context.getString(R.string.enroll_register_failed)
                     _state.value = _state.value.copy(yayaCashLoading = false, yayaCashError = msg)
                     return@launch
                 }
@@ -91,8 +96,10 @@ class SetupViewModel @Inject constructor(
                 if (enrollResult.isFailure) {
                     // Account created but enroll failed — save credentials anyway
                     settings.setYayaCashConfig(s.yayaCashUrl, s.yayaCashUserId, auth.apiKey, "")
-                    val msg = "Cuenta creada pero falló vincular dispositivo: " +
-                        (enrollResult.exceptionOrNull()?.message ?: "")
+                    val msg = context.getString(
+                        R.string.enroll_register_partial,
+                        enrollResult.exceptionOrNull()?.message ?: ""
+                    )
                     _state.value = _state.value.copy(yayaCashLoading = false, yayaCashError = msg)
                     return@launch
                 }
@@ -103,13 +110,13 @@ class SetupViewModel @Inject constructor(
                 Log.i(TAG, "Registered + enrolled: userId=${auth.userId} tenantId=${enroll.tenantId}")
                 _state.value = _state.value.copy(
                     yayaCashLoading = false,
-                    yayaCashSuccess = "Cuenta creada y dispositivo vinculado!",
+                    yayaCashSuccess = R.string.enroll_register_ok,
                 )
             } catch (e: Exception) {
                 Log.e(TAG, "Register+enroll error", e)
                 _state.value = _state.value.copy(
                     yayaCashLoading = false,
-                    yayaCashError = e.message ?: "Error inesperado",
+                    yayaCashError = e.message ?: context.getString(R.string.error_unexpected),
                 )
             }
         }
@@ -126,7 +133,7 @@ class SetupViewModel @Inject constructor(
                 // 1. Login
                 val loginResult = yayaCashClient.login(s.yayaCashUrl, s.yayaCashUserId, s.yayaCashPassword)
                 if (loginResult.isFailure) {
-                    val msg = loginResult.exceptionOrNull()?.message ?: "Credenciales inválidas"
+                    val msg = loginResult.exceptionOrNull()?.message ?: context.getString(R.string.enroll_login_failed)
                     _state.value = _state.value.copy(yayaCashLoading = false, yayaCashError = msg)
                     return@launch
                 }
@@ -136,8 +143,10 @@ class SetupViewModel @Inject constructor(
                 val enrollResult = yayaCashClient.enroll(s.yayaCashUrl, auth.apiKey, deviceId, deviceName)
                 if (enrollResult.isFailure) {
                     settings.setYayaCashConfig(s.yayaCashUrl, s.yayaCashUserId, auth.apiKey, "")
-                    val msg = "Sesión iniciada pero falló vincular dispositivo: " +
-                        (enrollResult.exceptionOrNull()?.message ?: "")
+                    val msg = context.getString(
+                        R.string.enroll_login_partial,
+                        enrollResult.exceptionOrNull()?.message ?: ""
+                    )
                     _state.value = _state.value.copy(yayaCashLoading = false, yayaCashError = msg)
                     return@launch
                 }
@@ -148,13 +157,13 @@ class SetupViewModel @Inject constructor(
                 Log.i(TAG, "Logged in + enrolled: userId=${auth.userId} tenantId=${enroll.tenantId}")
                 _state.value = _state.value.copy(
                     yayaCashLoading = false,
-                    yayaCashSuccess = "Sesión iniciada y dispositivo vinculado!",
+                    yayaCashSuccess = R.string.enroll_login_ok,
                 )
             } catch (e: Exception) {
                 Log.e(TAG, "Login+enroll error", e)
                 _state.value = _state.value.copy(
                     yayaCashLoading = false,
-                    yayaCashError = e.message ?: "Error inesperado",
+                    yayaCashError = e.message ?: context.getString(R.string.error_unexpected),
                 )
             }
         }

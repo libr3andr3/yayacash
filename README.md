@@ -64,6 +64,30 @@ Open in Android Studio, build, install on a phone. Run through setup:
 4. Connect to yaya.cash (register or login)
 5. Start
 
+### Release build (signed APK)
+
+The app ships self-distributed, so every build must be signed with the **same**
+key or installed apps cannot be upgraded in place.
+
+Credentials are read from `keystore.properties` in the repo root, which is
+gitignored and never committed:
+
+```properties
+storeFile=/path/to/yayacash-release.jks
+storePassword=...
+keyAlias=yayacash
+keyPassword=...
+```
+
+```bash
+./gradlew assembleRelease
+# → app/build/outputs/apk/release/app-release.apk
+```
+
+Without that file the release build still works, it just comes out unsigned.
+Bump `versionCode` in `app/build.gradle.kts` for every build you hand out —
+Android refuses to install an equal or lower `versionCode` over an existing app.
+
 ### ESP32 machine
 
 Edit `server/esp32/machine.ino` with your WiFi, machine ID, tenant ID, and API key. Flash with Arduino IDE.

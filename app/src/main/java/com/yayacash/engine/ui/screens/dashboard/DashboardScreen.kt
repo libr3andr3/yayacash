@@ -25,6 +25,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.yayacash.engine.R
+import com.yayacash.engine.ui.labelRes
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -55,10 +58,10 @@ fun DashboardScreen(
                 title = { Text("YayaCash") },
                 actions = {
                     IconButton(onClick = onNavigateToLogs) {
-                        Icon(Icons.AutoMirrored.Filled.List, "Logs")
+                        Icon(Icons.AutoMirrored.Filled.List, stringResource(R.string.dashboard_logs))
                     }
                     IconButton(onClick = onNavigateToSettings) {
-                        Icon(Icons.Default.Settings, "Settings")
+                        Icon(Icons.Default.Settings, stringResource(R.string.dashboard_settings))
                     }
                 }
             )
@@ -93,11 +96,11 @@ fun DashboardScreen(
                         )
                         Column {
                             Text(
-                                if (serverRunning) "Server Running" else "Server Stopped",
+                                stringResource(if (serverRunning) R.string.dashboard_server_running else R.string.dashboard_server_stopped),
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                "Port ${viewModel.embeddedServer.getPort()}",
+                                stringResource(R.string.dashboard_port, viewModel.embeddedServer.getPort()),
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -111,8 +114,8 @@ fun DashboardScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    StatCard("Intents", "$intentCount", Modifier.weight(1f))
-                    StatCard("Confirmed", "$succeededCount", Modifier.weight(1f))
+                    StatCard(stringResource(R.string.dashboard_stat_intents), "$intentCount", Modifier.weight(1f))
+                    StatCard(stringResource(R.string.dashboard_stat_confirmed), "$succeededCount", Modifier.weight(1f))
                 }
             }
             item {
@@ -120,18 +123,18 @@ fun DashboardScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    StatCard("Revenue", "$revenue", Modifier.weight(1f))
-                    StatCard("Notifications", "$notifCount", Modifier.weight(1f))
+                    StatCard(stringResource(R.string.dashboard_stat_revenue), "$revenue", Modifier.weight(1f))
+                    StatCard(stringResource(R.string.dashboard_stat_notifications), "$notifCount", Modifier.weight(1f))
                 }
             }
 
             // Recent transactions
             item {
-                Text("Recent", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+                Text(stringResource(R.string.dashboard_recent), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
             }
             if (recentIntents.isEmpty()) {
                 item {
-                    Text("No transactions yet", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+                    Text(stringResource(R.string.dashboard_empty), style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
                 }
             }
             items(recentIntents) { intent ->
@@ -148,7 +151,7 @@ fun DashboardScreen(
                         Column(horizontalAlignment = Alignment.End) {
                             Text("${intent.amount}", style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                intent.status.name.lowercase(),
+                                stringResource(intent.status.labelRes()),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = when (intent.status) {
                                     PaymentIntentStatus.SUCCEEDED -> Color(0xFF4CAF50)
