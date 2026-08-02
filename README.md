@@ -204,11 +204,48 @@ coil straight off a GPIO.
 
 ### Build and flash
 
+Board package and libraries — these exact versions are what the sketch is
+verified against:
+
+| Component | Version |
+|---|---|
+| `esp32` by Espressif Systems | 3.3.2 |
+| `WebSockets` by Markus Sattler | 2.6.1 |
+| `ArduinoJson` by Benoit Blanchon | 6.21.5 |
+
+ArduinoJson **6.x**, not 7.x — the sketch uses the `StaticJsonDocument` API.
+
+Arduino IDE: board "ESP32 Dev Module", monitor at 115200 baud. Or headless:
+
 ```bash
-# Arduino IDE: install "ESP32 by Espressif Systems"
-# Libraries: WebSockets (Markus Sattler), ArduinoJson (Benoit Blanchon)
-# Board: "ESP32 Dev Module"    Monitor: 115200 baud
+arduino-cli core install esp32:esp32@3.3.2 \
+  --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+arduino-cli lib install "WebSockets@2.6.1" "ArduinoJson@6.21.5"
+arduino-cli compile --fqbn esp32:esp32:esp32 server/esp32
+arduino-cli upload  --fqbn esp32:esp32:esp32 -p /dev/ttyUSB0 server/esp32
 ```
+
+Current build: ~82% of program storage, 13% of dynamic memory.
+
+Config can stay in the file or come from build flags, so one tree can serve
+several machines:
+
+```bash
+arduino-cli compile --fqbn esp32:esp32:esp32 server/esp32 \
+  --build-property "compiler.cpp.extra_flags=-DMACHINE_ID=\"machine-002\" -DTENANT_ID=\"tnt_…\""
+```
+
+### Check the relay polarity before wiring it to money
+
+Most blue relay modules are **active-LOW** — the coil closes when IN is pulled
+to ground. The sketch assumes active-HIGH:
+
+```cpp
+static const bool RELAY_ACTIVE_HIGH = true;
+```
+
+Get this backwards and the machine dispenses continuously while idle and locks
+when it should open. Verify with a multimeter before connecting the load.
 
 ### Testing without hardware
 
