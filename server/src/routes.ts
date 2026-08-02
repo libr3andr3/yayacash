@@ -2,9 +2,16 @@ import { Router, json } from "express";
 import { db } from "./db.js";
 import { generateId, generateApiKey, hashPassword, verifyPassword, signJwt, verifyJwt } from "./crypto.js";
 import { authMiddleware, webAuth } from "./auth.js";
+import { sendUnlock } from "./machine-ws.js";
 
 const api = Router();
 api.use(json());
+
+/** Operator phones stay logged in for a year; they are dedicated devices. */
+const LOGIN_TOKEN_TTL_SEC = 365 * 24 * 60 * 60;
+
+/** Default play time granted by one payment. */
+const DEFAULT_DURATION_SEC = 180;
 
 // ────────── auth ──────────
 
@@ -65,18 +72,22 @@ api.post("/auth/login", (req, res) => {
     return;
   }
 
-  // Issue a new API key on login (rotates old)
-  const key = generateApiKey();
-  db.prepare("UPDATE users SET api_key_hash = ?, api_key_prefix = ?, updated_at = ? WHERE id = ?").run(
-    key.hash,
-    key.prefix,
-    Date.now(),
-    user.id,
-  );
+  // Login does NOT rotate the API key. It used to, which meant every trip
+  // through the setup screen silently invalidated the key already stored on
+  // this phone and on any other device or ESP32 using it — the app looked like
+  // it was "resetting the API key" on launch. Rotation is now an explicit,
+  // deliberate action: POST /api/account/rotate-key.
+  //
+  // We hand back a long-lived bearer token instead. authMiddleware accepts
+  // either a raw API key or a JWT, so this drops into the existing `apiKey`
+  // field without breaking APKs already in the field.
+  const token = signJwt({ userId: user.user_id, email: user.email }, LOGIN_TOKEN_TTL_SEC);
 
   res.json({
     userId: user.user_id,
-    apiKey: key.raw,
+    apiKey: token,
+    token,
+    expiresIn: LOGIN_TOKEN_TTL_SEC,
     email: user.email,
   });
 });
@@ -100,26 +111,73 @@ api.post("/tenants/enroll", authMiddleware, (req, res) => {
   }
 
   const now = Date.now();
+  const userId = req.userId;
 
-  // Deactivate any existing tenant for this user
-  db.prepare("UPDATE tenants SET active = 0, updated_at = ? WHERE user_id = ? AND active = 1").run(now, req.userId);
+  // Enrolling is idempotent per (user, device).
+  //
+  // This route used to unconditionally deactivate the current tenant and mint a
+  // brand new one. Machines are bound to tenant_id and nothing re-pointed them,
+  // so re-running setup on the same phone orphaned every machine the operator
+  // owned: the app stopped listing them and the ESP32 could never register
+  // again. Re-enrolling the same device now returns the tenant it already has.
+  const enrolled = db.transaction(() => {
+    const existing = db
+      .prepare("SELECT id FROM tenants WHERE user_id = ? AND device_id = ? ORDER BY created_at DESC LIMIT 1")
+      .get(userId, deviceId) as { id: string } | undefined;
 
-  // Create new tenant
-  const tenantId = generateId("tnt");
-  db.prepare(`
-    INSERT INTO tenants (id, user_id, device_id, device_name, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(tenantId, req.userId, deviceId, deviceName ?? null, now, now);
+    if (existing) {
+      // Same phone as before — reactivate it and stand every other one down.
+      db.prepare("UPDATE tenants SET active = 0, updated_at = ? WHERE user_id = ? AND id != ?").run(
+        now,
+        userId,
+        existing.id,
+      );
+      db.prepare("UPDATE tenants SET active = 1, device_name = ?, updated_at = ? WHERE id = ?").run(
+        deviceName ?? null,
+        now,
+        existing.id,
+      );
+      return { tenantId: existing.id, reused: true, migrated: 0 };
+    }
+
+    // Genuinely a different device. Carry the operator's machines across to it
+    // rather than stranding them on the tenant we are about to deactivate.
+    const previous = db
+      .prepare("SELECT id FROM tenants WHERE user_id = ? AND active = 1")
+      .all(userId) as { id: string }[];
+
+    const tenantId = generateId("tnt");
+    db.prepare(`
+      INSERT INTO tenants (id, user_id, device_id, device_name, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(tenantId, userId, deviceId, deviceName ?? null, now, now);
+
+    let migrated = 0;
+    for (const p of previous) {
+      migrated += db
+        .prepare("UPDATE machines SET tenant_id = ?, updated_at = ? WHERE tenant_id = ?")
+        .run(tenantId, now, p.id).changes;
+    }
+
+    db.prepare("UPDATE tenants SET active = 0, updated_at = ? WHERE user_id = ? AND id != ?").run(now, userId, tenantId);
+
+    return { tenantId, reused: false, migrated };
+  })();
 
   // Set tenantId on request for downstream use
-  req.tenantId = tenantId;
+  req.tenantId = enrolled.tenantId;
+
+  console.log(
+    `[enroll] user=${userId} device=${deviceId} tenant=${enrolled.tenantId} ` +
+      `${enrolled.reused ? "reused" : `new (migrated ${enrolled.migrated} machine(s))`}`,
+  );
 
   res.status(201).json({
-    tenantId,
-    userId: req.userId,
+    tenantId: enrolled.tenantId,
+    userId,
     deviceId,
     deviceName,
-    message: "Teléfono vinculado como tenant.",
+    message: enrolled.reused ? "Teléfono ya vinculado." : "Teléfono vinculado como tenant.",
   });
 });
 
@@ -180,22 +238,48 @@ api.post("/payments", authMiddleware, (req, res) => {
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `).run(paymentId, req.tenantId, amount, currency, wallet, senderName ?? null, now);
 
-  // Find an available machine to unlock
+  // Find an available machine to unlock. Skip any machine that is mid-session
+  // so one unit cannot be double-booked by two payments arriving together.
   const machine = db
-    .prepare("SELECT id, machine_id, status FROM machines WHERE tenant_id = ? AND status = 'online' LIMIT 1")
+    .prepare(
+      `SELECT m.id, m.machine_id, m.status FROM machines m
+        WHERE m.tenant_id = ? AND m.status = 'online'
+          AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.machine_id = m.id AND s.status = 'active')
+        LIMIT 1`,
+    )
     .get(req.tenantId) as { id: string; machine_id: string; status: string } | undefined;
 
   let session: { id: string; status: string } | null = null;
+  let paymentStatus = "received";
+
   if (machine) {
     const sessionId = generateId("ses");
     db.prepare(`
       INSERT INTO sessions (id, machine_id, payment_id, duration_sec, started_at, status)
       VALUES (?, ?, ?, ?, ?, 'active')
-    `).run(sessionId, machine.id, paymentId, 180, now);
+    `).run(sessionId, machine.id, paymentId, DEFAULT_DURATION_SEC, now);
 
-    db.prepare("UPDATE payments SET status = 'fulfilled', machine_id = ? WHERE id = ?").run(machine.id, paymentId);
+    // Actually tell the machine to unlock. This call was missing entirely: the
+    // server recorded a session, marked the payment fulfilled and returned 201
+    // while the ESP32 was never sent anything, so nothing ever dispensed.
+    const delivered = sendUnlock(machine.machine_id, sessionId, DEFAULT_DURATION_SEC);
 
-    session = { id: sessionId, status: "active" };
+    if (delivered) {
+      paymentStatus = "fulfilled";
+      db.prepare("UPDATE payments SET status = 'fulfilled', machine_id = ? WHERE id = ?").run(machine.id, paymentId);
+      session = { id: sessionId, status: "active" };
+    } else {
+      // Machine looked online in the DB but its socket is gone. Do not claim
+      // fulfilment for a payment that never dispensed.
+      paymentStatus = "undelivered";
+      db.prepare("UPDATE payments SET status = 'undelivered', machine_id = ? WHERE id = ?").run(machine.id, paymentId);
+      db.prepare("UPDATE sessions SET status = 'aborted', ended_at = ? WHERE id = ?").run(Date.now(), sessionId);
+      db.prepare("UPDATE machines SET status = 'offline', updated_at = ? WHERE id = ?").run(Date.now(), machine.id);
+      console.error(`[payments] ${paymentId} could not be delivered to ${machine.machine_id}`);
+      session = { id: sessionId, status: "aborted" };
+    }
+  } else {
+    console.warn(`[payments] ${paymentId} recorded but no available online machine for tenant ${req.tenantId}`);
   }
 
   res.status(201).json({
@@ -203,7 +287,7 @@ api.post("/payments", authMiddleware, (req, res) => {
     amount,
     currency,
     wallet,
-    status: session ? "fulfilled" : "received",
+    status: paymentStatus,
     session,
     createdAt: now,
   });
@@ -331,12 +415,26 @@ api.post("/machines/:id/unlock", authMiddleware, (req, res) => {
 
   const sessionId = generateId("ses");
   const now = Date.now();
-  const durationSec = duration ?? 180;
+  const durationSec = duration ?? DEFAULT_DURATION_SEC;
 
   db.prepare(`
     INSERT INTO sessions (id, machine_id, duration_sec, started_at, status)
     VALUES (?, ?, ?, ?, 'active')
-  `).run(sessionId, machine.id, durationSec, now);
+  `).run(sessionId, machine.id as string, durationSec, now);
+
+  // Same missing call as /payments — the session existed only in the database.
+  const delivered = sendUnlock(machine.machine_id as string, sessionId, durationSec);
+  if (!delivered) {
+    db.prepare("UPDATE sessions SET status = 'aborted', ended_at = ? WHERE id = ?").run(Date.now(), sessionId);
+    db.prepare("UPDATE machines SET status = 'offline', updated_at = ? WHERE id = ?").run(
+      Date.now(),
+      machine.id as string,
+    );
+    res.status(503).json({
+      error: { type: "machine_unreachable", message: "La máquina no está conectada" },
+    });
+    return;
+  }
 
   res.status(201).json({
     id: sessionId,

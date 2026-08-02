@@ -1,4 +1,7 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 export function generateId(prefix: string): string {
   return `${prefix}_${crypto.randomBytes(16).toString("hex")}`;
@@ -16,10 +19,14 @@ export function hashApiKey(raw: string): string {
 }
 
 export function verifyApiKey(raw: string, hash: string): boolean {
-  return crypto.timingSafeEqual(
-    Buffer.from(hashApiKey(raw)),
-    Buffer.from(hash),
-  );
+  // timingSafeEqual throws on a length mismatch, and `hash` can be absent or
+  // malformed for a row that was never issued a key — a throw here would 500
+  // the auth path instead of returning "no".
+  if (typeof raw !== "string" || typeof hash !== "string") return false;
+  const a = Buffer.from(hashApiKey(raw));
+  const b = Buffer.from(hash);
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
 }
 
 export function hashPassword(password: string): string {
@@ -36,7 +43,43 @@ export function verifyPassword(password: string, stored: string): boolean {
 
 // ── JWT for web sessions ──
 
-const JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString("hex");
+/**
+ * This used to be `process.env.JWT_SECRET || randomBytes(32)`, and JWT_SECRET
+ * was never set in the deployment — so the secret changed on every restart and
+ * silently invalidated every dashboard session and operator token. Now that
+ * login hands back a long-lived JWT, that would log out every phone on each
+ * deploy, so the secret has to outlive the process.
+ *
+ * Precedence: explicit env (R3: chmod-600 env file), else a secret persisted
+ * once into the data volume.
+ */
+function loadJwtSecret(): string {
+  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+
+  const dataDir = process.env.DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "data");
+  const secretPath = path.join(dataDir, "jwt-secret");
+
+  try {
+    const existing = fs.readFileSync(secretPath, "utf8").trim();
+    if (existing) return existing;
+  } catch {
+    /* not created yet */
+  }
+
+  const generated = crypto.randomBytes(32).toString("hex");
+  try {
+    fs.writeFileSync(secretPath, generated, { mode: 0o600 });
+    console.warn(`[crypto] JWT_SECRET was not set — generated and persisted one at ${secretPath}`);
+  } catch (e) {
+    console.error(
+      `[crypto] JWT_SECRET is not set and ${secretPath} is not writable (${(e as Error).message}). ` +
+        `Sessions will be invalidated on every restart.`,
+    );
+  }
+  return generated;
+}
+
+const JWT_SECRET = loadJwtSecret();
 
 export function signJwt(payload: Record<string, unknown>, expiresInSec = 86400): string {
   const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");

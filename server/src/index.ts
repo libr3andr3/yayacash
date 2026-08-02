@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { attachWs } from "./machine-ws.js";
 import { setWss } from "./routes.js";
 import api from "./routes.js";
+import { db } from "./db.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -38,6 +39,19 @@ app.get("/dashboard", (_req, res) => {
 
 // REST API
 app.use("/api", api);
+
+// Sessions used to stay 'active' forever — nothing ever set ended_at, so a
+// machine looked permanently busy and could never take another payment. The
+// ESP32 relocks itself on its own timer; this keeps the server's view in step.
+setInterval(() => {
+  const expired = db
+    .prepare(
+      `UPDATE sessions SET status = 'expired', ended_at = ?
+        WHERE status = 'active' AND started_at + (duration_sec * 1000) < ?`,
+    )
+    .run(Date.now(), Date.now());
+  if (expired.changes > 0) console.log(`[sessions] Expired ${expired.changes} finished session(s)`);
+}, 30_000).unref();
 
 const PORT = Number(process.env.PORT) || 3000;
 server.listen(PORT, () => {

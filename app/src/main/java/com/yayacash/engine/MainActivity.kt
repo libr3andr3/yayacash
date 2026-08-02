@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.rememberNavController
+import com.yayacash.engine.data.datastore.SettingsRepository
 import com.yayacash.engine.data.local.db.ApiKeyDao
 import com.yayacash.engine.service.YayaCashForegroundService
 import com.yayacash.engine.ui.navigation.YayaCashNavGraph
@@ -34,6 +35,7 @@ import javax.inject.Inject
 class MainActivity : Hilt_MainActivity() {
 
     @Inject lateinit var apiKeyDao: ApiKeyDao
+    @Inject lateinit var settings: SettingsRepository
 
     private val requestNotificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -63,9 +65,16 @@ class MainActivity : Hilt_MainActivity() {
                             Intent(this@MainActivity, YayaCashForegroundService::class.java)
                         )
                         try {
-                            val hasKeys = withContext(Dispatchers.IO) { apiKeyDao.countActive() > 0 }
-                            Log.d("YayaCash", "Setup check: hasKeys=$hasKeys")
-                            isSetupComplete = hasKeys
+                            // Setup used to be considered complete only if a LOCAL embedded-server
+                            // key existed. An operator who finished yaya.cash onboarding without
+                            // generating one got the setup wizard again on every launch, and each
+                            // pass re-ran login + enroll — which rotated the API key and (before
+                            // the server fix) orphaned every machine on the account.
+                            val done = withContext(Dispatchers.IO) {
+                                apiKeyDao.countActive() > 0 || settings.currentYayaCashConfig().isEnrolled
+                            }
+                            Log.d("YayaCash", "Setup check: complete=$done")
+                            isSetupComplete = done
                         } catch (e: Exception) {
                             Log.e("YayaCash", "Setup check failed", e)
                             isSetupComplete = false
