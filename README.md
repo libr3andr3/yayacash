@@ -1,13 +1,13 @@
 # yaya.cash
 
-Pagos que activan máquinas. YayaPay convierte cualquier Android en un punto de cobro. Tus clientes pagan con Yape, Plin, Nequi o Pix y tus máquinas expendedoras (ESP32) se activan al instante.
+Pagos que activan máquinas. YayaCash convierte cualquier Android en un punto de cobro. Tus clientes pagan con Yape, Plin, Nequi o Pix y tus máquinas expendedoras (ESP32) se activan al instante.
 
 ```
 Customer pays via wallet app (Yape/Plin/Nequi/Pix)
         ↓
-Android phone (YayaPay) detects notification
+Android phone (YayaCash) detects notification
         ↓
-YayaPay forwards payment → yaya.cash API
+YayaCash forwards payment → yaya.cash API
         ↓
 yaya.cash sends unlock → ESP32 machine via WebSocket
         ↓
@@ -19,7 +19,7 @@ Machine unlocks → customer plays
 ```
 yayacash/
 ├── app/                    # Android app (Kotlin, Jetpack Compose)
-│   └── src/main/java/com/yayapay/engine/
+│   └── src/main/java/com/yayacash/engine/
 │       ├── yayacash/       # HTTP client for yaya.cash API
 │       ├── engine/         # Payment matching engine
 │       ├── notification/   # Wallet notification listener
@@ -40,7 +40,7 @@ yayacash/
 │   ├── dashboard.html      # Web dashboard (SPA)
 │   └── API.md              # API documentation
 ├── sdk/typescript/         # TypeScript SDK for the HTTP API
-└── docs/API.md             # YayaPay Android API docs
+└── docs/API.md             # YayaCash Android API docs
 ```
 
 ## Quickstart
@@ -88,15 +88,159 @@ Without that file the release build still works, it just comes out unsigned.
 Bump `versionCode` in `app/build.gradle.kts` for every build you hand out —
 Android refuses to install an equal or lower `versionCode` over an existing app.
 
-### ESP32 machine
+## ESP32 firmware
 
-Edit `server/esp32/machine.ino` with your WiFi, machine ID, tenant ID, and API key. Flash with Arduino IDE.
+Everything the machine needs to know is in `server/esp32/machine.ino`. This
+section is the contract it has to honour — read it before changing the sketch.
+
+### How the machine fits into the system
+
+The ESP32 never talks to the phone and never sees a payment. It holds one
+WebSocket to the backend and does exactly two things: prove who it is, then
+wait to be told to unlock.
+
+```
+phone detects payment ──HTTP──> backend ──WebSocket──> ESP32 ──> relay
+```
+
+The backend only routes an unlock to a machine that is **registered** on a live
+socket. A machine that is connected but not registered is invisible — it will
+sit there looking fine and never receive anything.
+
+### Connection
+
+```cpp
+const char* YAYACASH_HOST = "yaya.cash";
+const int   YAYACASH_PORT = 443;
+const char* YAYACASH_PATH = "/ws/machine";
+
+ws.beginSSL(YAYACASH_HOST, YAYACASH_PORT, YAYACASH_PATH);
+```
+
+TLS on 443. The Node process listens on 3001 but only the edge proxy can reach
+it, so plain WS to 3000 or 3001 from a device will not work.
+
+### Protocol
+
+Every frame is a JSON object with a `type`. Machine → server:
+
+| Frame | When | Payload |
+|---|---|---|
+| `register` | immediately on connect | `machineId`, `tenantId`, `apiKey` |
+| `status` | after registering, and on every state change | `state`: `online` \| `playing` \| `error` |
+| `pong` | in reply to `ping` | — |
+
+Server → machine:
+
+| Frame | Meaning | Payload |
+|---|---|---|
+| `registered` | you are live and routable | `machineId` |
+| `unlock` | **dispense now** | `sessionId`, `durationSec` |
+| `ping` | keepalive, every 30s | — |
+| `error` | something was refused | `message` |
+
+A minimal, correct exchange:
+
+```
+→ {"type":"register","machineId":"machine-001","tenantId":"tnt_…","apiKey":"ysk_…"}
+← {"type":"registered","machineId":"machine-001"}
+→ {"type":"status","state":"online"}
+← {"type":"ping"}
+→ {"type":"pong"}
+← {"type":"unlock","sessionId":"ses_…","durationSec":180}
+→ {"type":"status","state":"playing"}
+   …relay closed for durationSec…
+→ {"type":"status","state":"online"}
+```
+
+### Rules the firmware must not break
+
+**Answer every `ping` with a `pong`.** The server drops any socket that misses
+one, because a silently dropped ESP32 is indistinguishable from a healthy one
+otherwise. Miss pongs and you get disconnected mid-session.
+
+**Handle the `error` frame.** A rejected `register` leaves the socket *open*.
+If you ignore `error` you stay connected and permanently deaf, with no symptom
+anyone can see. Set a `registered` flag on `registered`, clear it on `error`
+and on disconnect, and retry registration while connected and unregistered.
+
+**Re-register on every reconnect.** Registration is per-socket state on the
+server. A new TCP connection means you are unregistered again.
+
+**Never latch the relay on.** Track the deadline yourself and use subtraction,
+`(long)(millis() - unlockEnd) >= 0`, so the 49-day `millis()` rollover cannot
+leave a machine dispensing forever. Drop the relay on disconnect too.
+
+**`durationSec` is authoritative.** Use what the server sends, defaulting to
+180 only if the field is absent.
+
+### Getting the three identifiers
+
+`machineId` is yours to choose; the other two come from the account:
+
+```bash
+# tenantId + machines, using the operator's API key
+curl -H "Authorization: Bearer ysk_…" https://yaya.cash/api/tenants/me
+
+# register a new machine under the active tenant
+curl -X POST https://yaya.cash/api/machines \
+  -H "Authorization: Bearer ysk_…" -H "Content-Type: application/json" \
+  -d '{"machineId":"machine-002","name":"Arcade #2"}'
+```
+
+The `apiKey` the firmware sends is the operator's key. Enabling
+`MACHINE_AUTH_STRICT=1` on the backend makes a mismatch fatal instead of a
+logged warning, so keep the flashed key current.
+
+### Wiring
+
+```
+Relay IN  → GPIO 26
+Status LED → GPIO 2   (built-in on most dev boards)
+```
+
+Drive the relay through a transistor or an opto-isolated module — do not pull a
+coil straight off a GPIO.
+
+### Build and flash
+
+```bash
+# Arduino IDE: install "ESP32 by Espressif Systems"
+# Libraries: WebSockets (Markus Sattler), ArduinoJson (Benoit Blanchon)
+# Board: "ESP32 Dev Module"    Monitor: 115200 baud
+```
+
+### Testing without hardware
+
+The end-to-end test contains a simulated machine that speaks the same frames,
+so you can verify the backend half of the contract before touching a board:
+
+```bash
+cd server && npm run build && node test/e2e.mjs
+```
+
+To watch a real unlock arrive, connect any WebSocket client to
+`wss://yaya.cash/ws/machine`, send a `register` frame, then trigger a payment.
+
+### When the machine does not respond
+
+Work down this list; each step rules out one layer.
+
+1. **Serial monitor at 115200.** `[ws] Connected` but no `[ws] Registered`
+   means registration was refused — the reason is in the `error` frame.
+2. **`curl https://yaya.cash/api/health`.** `machineWsConnections` counts open
+   sockets, *including unregistered ones*. A connection count of 1 with the
+   machine still not working is the classic "connected but refused" case.
+3. **`GET /api/machines`.** If `status` is `offline` while the board says it is
+   connected, the server does not consider it registered.
+4. **Check `machineId` and `tenantId` match the account exactly.** A machine
+   whose tenant is not the active one is refused.
 
 ## API
 
 See [server/API.md](server/API.md) for the full yaya.cash API reference.
 
-See [docs/API.md](docs/API.md) for the YayaPay Android HTTP API.
+See [docs/API.md](docs/API.md) for the YayaCash Android HTTP API.
 
 ## Supported wallets
 
