@@ -29,8 +29,8 @@ android {
         // cannot complete setup without hidden-component intents.
         minSdk = 23
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -57,8 +57,24 @@ android {
         }
         release {
             if (hasSigningConfig) signingConfig = signingConfigs.getByName("release")
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // Minification is OFF, deliberately.
+            //
+            // Ktor resolves the application module reflectively by name
+            // (EmbeddedServer.modulesNames -> launchModuleByName ->
+            // executeModuleFunction). R8 desugars lambdas into synthetic static
+            // methods ($r8$lambda$...) on the same class, the reflective lookup
+            // then matches more than one, and Ktor dies on start with
+            // "IllegalArgumentException: Array has more than one element",
+            // taking the foreground service and the whole app with it.
+            //
+            // Reproduced on an API 23 emulator and on a Pixel running Android
+            // 17. -dontobfuscate does NOT fix it: the synthetic statics are
+            // created by lambda desugaring, not by renaming, so no -keep rule
+            // reaches them. The APK is ~25 MB instead of ~3 MB; for a box that
+            // has to run unattended in a vending machine that is the right
+            // trade. Revisit only with a release build verified on a device.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
