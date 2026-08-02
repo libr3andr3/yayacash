@@ -90,6 +90,10 @@ Android refuses to install an equal or lower `versionCode` over an existing app.
 
 ## ESP32 firmware
 
+**Guía completa en español para desarrollar la placa:
+[`server/esp32/README.md`](server/esp32/README.md)** — configuración, flasheo,
+cableado, pruebas sin hardware y diagnóstico.
+
 Everything the machine needs to know is in `server/esp32/machine.ino`. This
 section is the contract it has to honour — read it before changing the sketch.
 
