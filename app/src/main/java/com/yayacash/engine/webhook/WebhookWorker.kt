@@ -77,7 +77,6 @@ class WebhookWorker @AssistedInject constructor(
             webhookDeliveryDao.markExhausted(delivery.id, attempt, statusCode, responseBody)
             Log.w(TAG, "Webhook exhausted: ${delivery.id}")
         } else {
-            // Exponential backoff: 5s, 25s, 125s, 625s
             val delayMs = (5_000L * 5.0.pow(attempt - 1)).toLong()
             webhookDeliveryDao.scheduleRetry(
                 delivery.id, attempt,

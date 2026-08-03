@@ -14,20 +14,16 @@ class MercadoPagoArProvider @Inject constructor() : WalletProvider {
     override val maxAmount = 99_999_999_00L
 
     companion object {
-        // ARS uses dots for thousands, comma for decimals: $5.000,50
         private const val AMOUNT_ARS = """\$\s*([0-9.]+(?:,[0-9]+)?)"""
 
-        // "Recibiste $5.000 de Juan"
         private val PATTERN_RECIBISTE = Regex(
             """[Rr]ecibiste\s+$AMOUNT_ARS\s+de\s+(.+)""",
             RegexOption.IGNORE_CASE
         )
-        // "Te enviaron $1.500,50"
         private val PATTERN_TE_ENVIARON = Regex(
             """[Tt]e\s+enviaron\s+$AMOUNT_ARS""",
             RegexOption.IGNORE_CASE
         )
-        // "Cobro recibido $5.000"
         private val PATTERN_COBRO = Regex(
             """[Cc]obro\s+recibido\s+(?:por\s+)?$AMOUNT_ARS""",
             RegexOption.IGNORE_CASE

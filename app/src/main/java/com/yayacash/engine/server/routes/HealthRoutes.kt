@@ -29,7 +29,6 @@ fun Route.healthRoutes(
         ))
     }
 
-    // Bootstrap endpoint: create first API key (only works if no keys exist)
     if (apiKeyDao != null && idGenerator != null) {
         post("/bootstrap") {
             val count = apiKeyDao.countActive()

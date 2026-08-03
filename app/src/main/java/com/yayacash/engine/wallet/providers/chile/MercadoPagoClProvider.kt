@@ -11,10 +11,9 @@ class MercadoPagoClProvider @Inject constructor() : WalletProvider {
     override val walletType = WalletType.MERCADOPAGO_CL
     override val currency = Currency.CLP
     override val packageNames = setOf("com.mercadopago.wallet")
-    override val maxAmount = 999_999_999L // CLP has no subdivisions
+    override val maxAmount = 999_999_999L
 
     companion object {
-        // CLP: $50.000 (dots as thousands separator, no decimals)
         private const val AMOUNT_CLP = """\$\s*([0-9.]+)"""
 
         private val PATTERN_RECIBISTE = Regex(

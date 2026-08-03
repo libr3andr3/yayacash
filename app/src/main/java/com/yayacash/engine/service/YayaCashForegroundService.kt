@@ -33,8 +33,6 @@ class YayaCashForegroundService : Hilt_YayaCashForegroundService() {
     override fun onCreate() {
         super.onCreate()
 
-        // NotificationManagerCompat no-ops the channel on API < 26, where
-        // channels do not exist.
         NotificationManagerCompat.from(this).createNotificationChannel(
             NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
                 .setName(getString(R.string.notification_channel_service))
@@ -50,8 +48,6 @@ class YayaCashForegroundService : Hilt_YayaCashForegroundService() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
 
-        // From API 29 the foreground service type must be passed explicitly;
-        // ServiceCompat picks the right overload per version.
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
@@ -63,8 +59,6 @@ class YayaCashForegroundService : Hilt_YayaCashForegroundService() {
             }
         )
 
-        // Partial wake lock keeps CPU live so the embedded server
-        // survives doze. Foreground service alone is not sufficient on MIUI.
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "yayacash:engine").apply {
             setReferenceCounted(false)
@@ -78,7 +72,6 @@ class YayaCashForegroundService : Hilt_YayaCashForegroundService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Re-establish self if Android kills us and frees memory.
         return START_STICKY
     }
 

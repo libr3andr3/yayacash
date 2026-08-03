@@ -23,7 +23,6 @@ data class SetupUiState(
     val step: Int = 0,
     val generatedApiKey: String = "",
     val isComplete: Boolean = false,
-    // yaya.cash
     val yayaCashUrl: String = "https://yaya.cash",
     val yayaCashUserId: String = "",
     val yayaCashPassword: String = "",
@@ -68,13 +67,11 @@ class SetupViewModel @Inject constructor(
         }
     }
 
-    // --- yaya.cash ---
 
     fun setYayaCashUrl(url: String) { _state.value = _state.value.copy(yayaCashUrl = url) }
     fun setYayaCashUserId(userId: String) { _state.value = _state.value.copy(yayaCashUserId = userId) }
     fun setYayaCashPassword(password: String) { _state.value = _state.value.copy(yayaCashPassword = password) }
 
-    /** Register a new account AND enroll the device. */
     fun registerAndEnroll(deviceId: String, deviceName: String) {
         val s = _state.value
         if (s.yayaCashLoading) return
@@ -82,7 +79,6 @@ class SetupViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-                // 1. Create account
                 val regResult = yayaCashClient.register(s.yayaCashUrl, s.yayaCashUserId, s.yayaCashPassword)
                 if (regResult.isFailure) {
                     val msg = regResult.exceptionOrNull()?.message ?: context.getString(R.string.enroll_register_failed)
@@ -91,10 +87,8 @@ class SetupViewModel @Inject constructor(
                 }
                 val auth = regResult.getOrThrow()
 
-                // 2. Enroll device
                 val enrollResult = yayaCashClient.enroll(s.yayaCashUrl, auth.apiKey, deviceId, deviceName)
                 if (enrollResult.isFailure) {
-                    // Account created but enroll failed — save credentials anyway
                     settings.setYayaCashConfig(s.yayaCashUrl, s.yayaCashUserId, auth.apiKey, "")
                     val msg = context.getString(
                         R.string.enroll_register_partial,
@@ -105,7 +99,6 @@ class SetupViewModel @Inject constructor(
                 }
                 val enroll = enrollResult.getOrThrow()
 
-                // 3. Save everything
                 settings.setYayaCashConfig(s.yayaCashUrl, s.yayaCashUserId, auth.apiKey, enroll.tenantId)
                 Log.i(TAG, "Registered + enrolled: userId=${auth.userId} tenantId=${enroll.tenantId}")
                 _state.value = _state.value.copy(
@@ -122,7 +115,6 @@ class SetupViewModel @Inject constructor(
         }
     }
 
-    /** Login and enroll the device. */
     fun loginAndEnroll(deviceId: String, deviceName: String) {
         val s = _state.value
         if (s.yayaCashLoading) return
@@ -130,7 +122,6 @@ class SetupViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-                // 1. Login
                 val loginResult = yayaCashClient.login(s.yayaCashUrl, s.yayaCashUserId, s.yayaCashPassword)
                 if (loginResult.isFailure) {
                     val msg = loginResult.exceptionOrNull()?.message ?: context.getString(R.string.enroll_login_failed)
@@ -139,7 +130,6 @@ class SetupViewModel @Inject constructor(
                 }
                 val auth = loginResult.getOrThrow()
 
-                // 2. Enroll device
                 val enrollResult = yayaCashClient.enroll(s.yayaCashUrl, auth.apiKey, deviceId, deviceName)
                 if (enrollResult.isFailure) {
                     settings.setYayaCashConfig(s.yayaCashUrl, s.yayaCashUserId, auth.apiKey, "")
@@ -152,7 +142,6 @@ class SetupViewModel @Inject constructor(
                 }
                 val enroll = enrollResult.getOrThrow()
 
-                // 3. Save
                 settings.setYayaCashConfig(s.yayaCashUrl, s.yayaCashUserId, auth.apiKey, enroll.tenantId)
                 Log.i(TAG, "Logged in + enrolled: userId=${auth.userId} tenantId=${enroll.tenantId}")
                 _state.value = _state.value.copy(

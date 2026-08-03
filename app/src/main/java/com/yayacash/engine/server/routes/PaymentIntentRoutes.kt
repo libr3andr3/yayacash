@@ -47,7 +47,6 @@ fun Route.paymentIntentRoutes(
             return@post
         }
 
-        // Idempotency check
         if (req.idempotencyKey != null) {
             val existing = intentRepo.getByIdempotencyKey(req.idempotencyKey)
             if (existing != null) {

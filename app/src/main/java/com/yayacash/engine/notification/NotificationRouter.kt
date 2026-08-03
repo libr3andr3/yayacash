@@ -76,7 +76,7 @@ class NotificationRouter @Inject constructor(
             paymentMatchingEngine.attemptMatch(
                 notifId, provider.walletType, parsed.amountSmallestUnit, provider.currency
             )
-            return // First successful parse wins
+            return
         }
     }
 }

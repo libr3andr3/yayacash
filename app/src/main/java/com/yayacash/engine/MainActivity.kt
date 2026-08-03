@@ -39,8 +39,6 @@ class MainActivity : Hilt_MainActivity() {
 
     private val requestNotificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            // The foreground-service notification is how the operator sees the
-            // engine is alive. Denial does not stop the service, so just log it.
             Log.i("YayaCash", "POST_NOTIFICATIONS granted=$granted")
         }
 
@@ -59,17 +57,11 @@ class MainActivity : Hilt_MainActivity() {
                     var isSetupComplete by remember { mutableStateOf<Boolean?>(null) }
 
                     LaunchedEffect(Unit) {
-                        // Always start the server — health endpoint works without API key
                         ContextCompat.startForegroundService(
                             this@MainActivity,
                             Intent(this@MainActivity, YayaCashForegroundService::class.java)
                         )
                         try {
-                            // Setup used to be considered complete only if a LOCAL embedded-server
-                            // key existed. An operator who finished yaya.cash onboarding without
-                            // generating one got the setup wizard again on every launch, and each
-                            // pass re-ran login + enroll — which rotated the API key and (before
-                            // the server fix) orphaned every machine on the account.
                             val done = withContext(Dispatchers.IO) {
                                 apiKeyDao.countActive() > 0 || settings.currentYayaCashConfig().isEnrolled
                             }
@@ -92,10 +84,6 @@ class MainActivity : Hilt_MainActivity() {
         }
     }
 
-    /**
-     * POST_NOTIFICATIONS is only a runtime permission from API 33. Below that
-     * it is granted at install time and requesting it throws.
-     */
     private fun ensureNotificationPermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val granted = ContextCompat.checkSelfPermission(

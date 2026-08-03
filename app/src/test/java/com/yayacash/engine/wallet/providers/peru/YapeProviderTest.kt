@@ -5,10 +5,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * Lock down Yape notification parsing. If Yape changes their copy and one of these
- * fixtures stops parsing, this test breaks loudly — beats finding out from a customer.
- */
 class YapeProviderTest {
 
     private val provider = YapeProvider()
@@ -93,7 +89,6 @@ class YapeProviderTest {
 
     @Test
     fun `negative or zero amount rejected`() {
-        // Provider only accepts positive amounts; "0.00" should fail the >0 check
         assertNull(provider.parseNotification("Juan te envio S/ 0.00"))
     }
 

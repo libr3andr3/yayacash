@@ -14,7 +14,6 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-// ── DTOs ──
 
 @Serializable
 data class RegisterRequest(
@@ -79,7 +78,6 @@ data class SessionInfo(
     val status: String,
 )
 
-// ── Client ──
 
 @Singleton
 class YayaCashClient @Inject constructor() {
@@ -95,7 +93,6 @@ class YayaCashClient @Inject constructor() {
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
-    /** Create a new user account on yaya.cash. Returns userId + apiKey. */
     suspend fun register(
         baseUrl: String,
         userId: String,
@@ -126,7 +123,6 @@ class YayaCashClient @Inject constructor() {
         }
     }
 
-    /** Login to get an API key. */
     suspend fun login(
         baseUrl: String,
         userId: String,
@@ -156,7 +152,6 @@ class YayaCashClient @Inject constructor() {
         }
     }
 
-    /** Enroll this device as a tenant under the authenticated user. */
     suspend fun enroll(
         baseUrl: String,
         apiKey: String,
@@ -188,7 +183,6 @@ class YayaCashClient @Inject constructor() {
         }
     }
 
-    /** Forward a detected payment to yaya.cash. */
     suspend fun notifyPayment(
         baseUrl: String,
         apiKey: String,

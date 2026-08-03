@@ -105,10 +105,8 @@ class EmbeddedServer @Inject constructor(
             }
 
             routing {
-                // Health + bootstrap - no auth required
                 healthRoutes(walletRegistry, this@EmbeddedServer.port, startTime, apiKeyDao, idGenerator)
 
-                // All /v1 routes require API key
                 route("/v1") {
                     install(ApiKeyAuthPlugin)
                     paymentIntentRoutes(intentRepo, walletRegistry, webhookDispatcher, idGenerator)

@@ -5,7 +5,6 @@ import com.yayacash.engine.data.model.WalletType
 import com.yayacash.engine.data.model.WebhookEndpointEntity
 import kotlinx.serialization.Serializable
 
-// --- Payment Intents ---
 
 @Serializable
 data class CreatePaymentIntentRequest(
@@ -58,7 +57,6 @@ fun PaymentIntentEntity.toResponse() = PaymentIntentResponse(
     canceledAt = canceledAt
 )
 
-// --- Webhooks ---
 
 @Serializable
 data class CreateWebhookRequest(
@@ -89,7 +87,6 @@ fun WebhookEndpointEntity.toResponse(includeSecret: Boolean = false) = WebhookEn
     createdAt = createdAt
 )
 
-// --- Wallets ---
 
 @Serializable
 data class WalletResponse(
@@ -100,7 +97,6 @@ data class WalletResponse(
     val installed: Boolean
 )
 
-// --- Health ---
 
 @Serializable
 data class HealthResponse(
@@ -112,7 +108,6 @@ data class HealthResponse(
     val localIp: String?
 )
 
-// --- Generic ---
 
 @Serializable
 data class ErrorResponse(
@@ -135,7 +130,6 @@ data class PaginatedResponse<T>(
     val hasMore: Boolean = false
 )
 
-// --- Webhook Event Payload ---
 
 @Serializable
 data class WebhookEvent(

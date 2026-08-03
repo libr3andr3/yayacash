@@ -77,7 +77,6 @@ fun Route.settingsRoutes(
         call.respond(HttpStatusCode.OK, mapOf("ok" to true))
     }
 
-    // Enroll with yaya.cash — call after setting url+userId
     if (yayaCashClient != null) {
         post("/settings/yayacash/enroll") {
             val cfg = settings.currentYayaCashConfig()

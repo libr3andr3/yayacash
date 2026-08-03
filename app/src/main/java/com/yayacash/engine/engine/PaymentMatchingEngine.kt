@@ -28,15 +28,6 @@ class PaymentMatchingEngine @Inject constructor(
         private const val TAG = "PaymentMatchingEngine"
     }
 
-    /**
-     * Attempts to match a captured wallet notification against pending payment intents.
-     *
-     * Strategy (from yape-matcher.ts):
-     * - Filter intents by: walletType + amount + status in (CREATED, PENDING) + not expired
-     * - Single match -> auto-confirm
-     * - Zero matches -> notification stays unmatched
-     * - Multiple matches -> ambiguous, leave as pending
-     */
     suspend fun attemptMatch(
         notificationId: Long,
         walletType: WalletType,
@@ -76,7 +67,6 @@ class PaymentMatchingEngine @Inject constructor(
                     )
                 )
 
-                // Forward to yaya.cash if enrolled
                 forwardToYayaCash(
                     amount = amountSmallestUnit,
                     currency = currency,

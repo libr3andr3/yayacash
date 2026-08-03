@@ -19,11 +19,6 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Posts a status payload every PERIOD_MS to a configurable monitor URL.
- * Supports any endpoint that accepts JSON POST: a custom backend, healthchecks.io,
- * BetterStack, etc. Without this, silent failures are invisible.
- */
 @Singleton
 class HeartbeatManager @Inject constructor(
     @ApplicationContext private val context: Context,

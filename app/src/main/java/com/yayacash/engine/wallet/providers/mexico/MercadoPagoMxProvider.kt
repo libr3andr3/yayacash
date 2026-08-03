@@ -16,22 +16,18 @@ class MercadoPagoMxProvider @Inject constructor() : WalletProvider {
     companion object {
         private const val AMOUNT_MXN = """\$\s*([0-9,]+\.?[0-9]*)"""
 
-        // "Recibiste $500.00 de Juan"
         private val PATTERN_RECIBISTE = Regex(
             """[Rr]ecibiste\s+$AMOUNT_MXN\s+de\s+(.+)""",
             RegexOption.IGNORE_CASE
         )
-        // "Te enviaron $500.00"
         private val PATTERN_TE_ENVIARON = Regex(
             """[Tt]e\s+enviaron\s+$AMOUNT_MXN""",
             RegexOption.IGNORE_CASE
         )
-        // "Juan te envio $500.00"
         private val PATTERN_TE_ENVIO = Regex(
             """(.+?)\s+te\s+envio\s+$AMOUNT_MXN""",
             RegexOption.IGNORE_CASE
         )
-        // "Cobro recibido por $500.00"
         private val PATTERN_COBRO = Regex(
             """[Cc]obro\s+recibido\s+(?:por\s+)?$AMOUNT_MXN""",
             RegexOption.IGNORE_CASE

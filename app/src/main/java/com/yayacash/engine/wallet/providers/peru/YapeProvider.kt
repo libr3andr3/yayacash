@@ -11,22 +11,16 @@ class YapeProvider @Inject constructor() : WalletProvider {
     override val walletType = WalletType.YAPE
     override val currency = Currency.PEN
     override val packageNames = setOf("com.bcp.innovacxion.yapeapp")
-    override val maxAmount = 500_000_00L // S/ 500,000 in centimos
+    override val maxAmount = 500_000_00L
 
     companion object {
         private const val AMOUNT = """S/\.?\s*([0-9,]+\.?[0-9]*)"""
 
-        // "Juan te envio S/ 25.50"
         private val PATTERN_TE_ENVIO = Regex("""(.+?)\s+te\s+envio\s+$AMOUNT""", RegexOption.IGNORE_CASE)
-        // "Recibiste de Juan por S/ 25.50"
         private val PATTERN_RECIBISTE = Regex("""Recibiste\s+de\s+(.+?)\s+por\s+$AMOUNT""", RegexOption.IGNORE_CASE)
-        // "Juan te han enviado S/ 25.50"
         private val PATTERN_TE_HAN_ENVIADO = Regex("""(.+?)\s+te\s+ha[ns]?\s+enviado\s+$AMOUNT""", RegexOption.IGNORE_CASE)
-        // "Has recibido S/ 25.50 de Juan" (swapped: amount first, name second)
         private val PATTERN_HAS_RECIBIDO = Regex("""Has\s+recibido\s+$AMOUNT\s+de\s+(.+)""", RegexOption.IGNORE_CASE)
-        // "Juan te yapeo S/ 25.50"
         private val PATTERN_TE_YAPEO = Regex("""(.+?)\s+te\s+yapeo\s+$AMOUNT""", RegexOption.IGNORE_CASE)
-        // "Manuel Guz* te envió un pago por S/ 1. El cód..." (newer Yape format)
         private val PATTERN_TE_ENVIO_PAGO = Regex("""(.+?)\s+te\s+envi[oó]\s+un\s+pago\s+por\s+$AMOUNT""", RegexOption.IGNORE_CASE)
 
         private val NORMAL_PATTERNS = listOf(PATTERN_TE_ENVIO, PATTERN_RECIBISTE, PATTERN_TE_HAN_ENVIADO, PATTERN_TE_YAPEO, PATTERN_TE_ENVIO_PAGO)

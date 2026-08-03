@@ -16,17 +16,14 @@ class DaviplataProvider @Inject constructor() : WalletProvider {
     companion object {
         private const val AMOUNT_COP = """\$\s*([0-9.,]+)"""
 
-        // "Recibiste $50.000 en tu DaviPlata"
         private val PATTERN_RECIBISTE = Regex(
             """[Rr]ecibiste\s+$AMOUNT_COP\s+(?:en\s+tu\s+)?[Dd]avi[Pp]lata""",
             RegexOption.IGNORE_CASE
         )
-        // "Te enviaron $50.000 a tu DaviPlata de Juan"
         private val PATTERN_TE_ENVIARON = Regex(
             """[Tt]e\s+enviaron\s+$AMOUNT_COP.*?de\s+(.+)""",
             RegexOption.IGNORE_CASE
         )
-        // "Transferencia recibida $50.000 de Juan"
         private val PATTERN_TRANSFERENCIA = Regex(
             """[Tt]ransferencia\s+recibida\s+$AMOUNT_COP\s+de\s+(.+)""",
             RegexOption.IGNORE_CASE

@@ -80,7 +80,6 @@ fun SetupScreen(
     }
 }
 
-// ... (NotificationAccessStep, BatteryWhitelistStep, ApiKeyStep — unchanged from before)
 
 @Composable
 private fun NotificationAccessStep(context: Context, viewModel: SetupViewModel) {

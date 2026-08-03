@@ -64,7 +64,6 @@ interface PaymentIntentDao {
     @Query("SELECT * FROM payment_intents WHERE idempotencyKey = :key")
     suspend fun getByIdempotencyKey(key: String): PaymentIntentEntity?
 
-    // Dashboard aggregates
     @Query("SELECT COUNT(*) FROM payment_intents WHERE createdAt >= :since")
     fun countSince(since: Long): Flow<Int>
 

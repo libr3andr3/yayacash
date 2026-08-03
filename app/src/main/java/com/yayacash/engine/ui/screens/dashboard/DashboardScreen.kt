@@ -76,7 +76,6 @@ fun DashboardScreen(
         ) {
             item {
                 Spacer(Modifier.height(4.dp))
-                // Server status
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
@@ -108,7 +107,6 @@ fun DashboardScreen(
                 }
             }
 
-            // Stats cards
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -128,7 +126,6 @@ fun DashboardScreen(
                 }
             }
 
-            // Recent transactions
             item {
                 Text(stringResource(R.string.dashboard_recent), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
             }

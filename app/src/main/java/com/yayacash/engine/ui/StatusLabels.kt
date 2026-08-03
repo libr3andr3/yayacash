@@ -4,10 +4,6 @@ import androidx.annotation.StringRes
 import com.yayacash.engine.R
 import com.yayacash.engine.data.model.PaymentIntentStatus
 
-/**
- * Operator-facing label for a payment state. The enum name is an API contract
- * with the backend, so it must not be shown raw in the UI.
- */
 @StringRes
 fun PaymentIntentStatus.labelRes(): Int = when (this) {
     PaymentIntentStatus.CREATED -> R.string.status_created

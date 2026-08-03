@@ -118,7 +118,6 @@ fun SettingsScreen(
                 Spacer(Modifier.height(8.dp))
             }
 
-            // Show newly created key
             newKey?.let { key ->
                 item {
                     Card(Modifier.fillMaxWidth()) {
