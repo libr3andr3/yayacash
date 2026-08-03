@@ -34,7 +34,6 @@ function tryApiKey(raw: string): string | null {
   return null;
 }
 
-/** API key Bearer auth — for programmatic access (Android app, curl, SDK). */
 export function apiKeyAuth(req: Request, res: Response, next: NextFunction): void {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) {
@@ -54,9 +53,7 @@ export function apiKeyAuth(req: Request, res: Response, next: NextFunction): voi
   next();
 }
 
-/** Web auth — cookie first, then Bearer (JWT or API key). */
 export function webAuth(req: Request, res: Response, next: NextFunction): void {
-  // 1. Cookie
   const cookieToken = req.cookies?.yaya_session;
   if (cookieToken) {
     const userId = tryJwt(cookieToken);
@@ -69,7 +66,6 @@ export function webAuth(req: Request, res: Response, next: NextFunction): void {
     res.clearCookie("yaya_session");
   }
 
-  // 2. Bearer header (JWT or API key)
   const header = req.headers.authorization;
   if (header?.startsWith("Bearer ")) {
     const raw = header.slice(7);
@@ -85,5 +81,4 @@ export function webAuth(req: Request, res: Response, next: NextFunction): void {
   res.status(401).json({ error: { type: "authentication_error", message: "Not authenticated" } });
 }
 
-// Re-export with old name for backward compat
 export { apiKeyAuth as authMiddleware };

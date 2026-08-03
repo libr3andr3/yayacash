@@ -298,3 +298,7 @@ See [docs/API.md](docs/API.md) for the YayaCash Android HTTP API.
 ## License
 
 AGPL-3.0
+
+---
+
+_Built with Crap Comment Nuker from justcalljon.pro (comment hygiene)._

@@ -13,36 +13,27 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const server = http.createServer(app);
 
-// Cookies for web sessions
 app.use(cookieParser());
 
-// Machine WebSocket
 const wss = attachWs(server);
 setWss(wss);
 
-// Landing page
 app.get("/", (_req, res) => {
   res.sendFile(path.join(__dirname, "..", "landing.html"));
 });
 
-// API docs
 app.get("/docs", (_req, res) => {
   res.sendFile(path.join(__dirname, "..", "API.md"), {
     headers: { "Content-Type": "text/markdown; charset=utf-8" },
   });
 });
 
-// Web dashboard
 app.get("/dashboard", (_req, res) => {
   res.sendFile(path.join(__dirname, "..", "dashboard.html"));
 });
 
-// REST API
 app.use("/api", api);
 
-// Sessions used to stay 'active' forever — nothing ever set ended_at, so a
-// machine looked permanently busy and could never take another payment. The
-// ESP32 relocks itself on its own timer; this keeps the server's view in step.
 setInterval(() => {
   const expired = db
     .prepare(

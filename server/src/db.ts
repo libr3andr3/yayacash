@@ -10,7 +10,6 @@ export const db: DatabaseType = new Database(path.join(dataDir, "yayacash.db"));
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
-// ---------- schema ----------
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
