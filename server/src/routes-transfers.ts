@@ -2,11 +2,13 @@ import { Router, json } from "express";
 import { db } from "./db.js";
 import { generateId } from "./crypto.js";
 import { authMiddleware } from "./auth.js";
+import { parseAmount, assertCurrency, assertIdentifier, sanitizeText } from "./validate.js";
+import { moneyRateLimit } from "./ratelimit.js";
 
 const transfers = Router();
-transfers.use(json());
+transfers.use(json({ limit: "64kb" }));
 
-transfers.post("", authMiddleware, (req, res) => {
+transfers.post("", authMiddleware, moneyRateLimit, (req, res) => {
   if (!req.userId) {
     res.status(401).json({ error: { type: "unauthorized", message: "Not authenticated" } });
     return;
@@ -14,29 +16,30 @@ transfers.post("", authMiddleware, (req, res) => {
 
   const { receiverId, amount, currency, description } = req.body as {
     receiverId?: string;
-    amount?: number;
+    amount?: number | string;
     currency?: string;
     description?: string;
   };
 
-  if (!receiverId?.trim()) {
+  const rid = assertIdentifier(receiverId, 32);
+  if (!rid) {
     res.status(400).json({ error: { type: "invalid_request", message: "receiverId required" } });
     return;
   }
-  if (receiverId.trim().toLowerCase() === req.userId.trim().toLowerCase()) {
+  if (rid.toLowerCase() === req.userId.trim().toLowerCase()) {
     res.status(400).json({ error: { type: "invalid_request", message: "Cannot transfer to yourself" } });
     return;
   }
-  if (!amount || amount <= 0) {
-    res.status(400).json({ error: { type: "invalid_request", message: "amount must be > 0" } });
-    return;
-  }
-  if (!currency) {
-    res.status(400).json({ error: { type: "invalid_request", message: "currency required (e.g. USD)" } });
+
+  // Policy plane: strict amount parsing (no float sneaks), allowlisted currency.
+  const parsed = parseAmount(amount);
+  const curr = assertCurrency(currency);
+  if (!parsed || !curr) {
+    res.status(400).json({ error: { type: "invalid_request", message: "Invalid amount or currency" } });
     return;
   }
 
-  const smallestUnits = Math.round(amount * 100);
+  const smallestUnits = parsed.units;
 
   let result: { txId: string; senderBalanceAfter: number };
   try {
@@ -54,7 +57,7 @@ transfers.post("", authMiddleware, (req, res) => {
 
       const receiverUser = db
         .prepare("SELECT id FROM users WHERE user_id = ? AND active = 1")
-        .get(receiverId) as { id: string } | undefined;
+        .get(rid) as { id: string } | undefined;
 
       if (!receiverUser) {
         throw new Error("RECEIVER_NOT_FOUND");
@@ -63,21 +66,28 @@ transfers.post("", authMiddleware, (req, res) => {
       let receiverWalletId: string | undefined;
       const existingReceiverWallet = db
         .prepare("SELECT id FROM wallets WHERE user_id = ?")
-        .get(receiverId) as { id: string } | undefined;
+        .get(rid) as { id: string } | undefined;
 
       if (!existingReceiverWallet) {
         const walletId = generateId("wal");
         db.prepare(`
           INSERT INTO wallets (id, user_id, balance_cents, currency_code, last_synced_at, created_at)
           VALUES (?, ?, 0, ?, ?, ?)
-        `).run(walletId, receiverId, currency.toUpperCase(), Date.now(), Date.now());
+        `).run(walletId, rid, curr, Date.now(), Date.now());
         receiverWalletId = walletId;
       } else {
         receiverWalletId = existingReceiverWallet.id;
       }
 
-      db.prepare(`UPDATE wallets SET balance_cents = balance_cents - ? WHERE id = ?`)
-        .run(smallestUnits, senderWallet.id);
+      // Atomic guarded debit: the UPDATE itself checks the balance. If two
+      // concurrent transfers race, one of them affects 0 rows and aborts —
+      // the balance check above is a fast path, this is the guarantee.
+      const debited = db
+        .prepare(`UPDATE wallets SET balance_cents = balance_cents - ? WHERE id = ? AND balance_cents >= ?`)
+        .run(smallestUnits, senderWallet.id, smallestUnits);
+      if (debited.changes !== 1) {
+        throw new Error("INSUFFICIENT_BALANCE");
+      }
 
       db.prepare(`UPDATE wallets SET balance_cents = balance_cents + ? WHERE id = ?`)
         .run(smallestUnits, receiverWalletId!);
@@ -87,7 +97,7 @@ transfers.post("", authMiddleware, (req, res) => {
       db.prepare(`
         INSERT INTO transfers (id, sender_user_id, receiver_user_id, amount_smallest_units, currency_code, description, status, created_at)
         VALUES (?, ?, ?, ?, ?, ?, 'COMPLETED', ?)
-      `).run(txId, req.userId, receiverId, smallestUnits, currency.toUpperCase(), description ?? null, now);
+      `).run(txId, req.userId, rid, smallestUnits, curr, sanitizeText(description, 140), now);
 
       return { txId, senderBalanceAfter: senderWallet.balance_cents - smallestUnits };
     })();
@@ -108,9 +118,9 @@ transfers.post("", authMiddleware, (req, res) => {
   res.status(201).json({
     id: result.txId,
     senderId: req.userId,
-    receiverId,
+    receiverId: rid,
     amount: smallestUnits,
-    currency: currency.toUpperCase(),
+    currency: curr,
     status: "COMPLETED",
     createdAt: Date.now(),
   });

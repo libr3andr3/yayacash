@@ -131,7 +131,7 @@ try {
 
   console.log("\n\x1b[1m1. Account + enrollment\x1b[0m");
   const reg = await api("POST", "/api/auth/register", {
-    body: { userId: "e2e-operator", password: "hunter2" },
+    body: { userId: "e2e-operator", password: "hunter2-e2e" },
   });
   check("register returns 201 + apiKey", reg.status === 201 && !!reg.body?.apiKey, `got ${reg.status}`);
   const apiKey = reg.body.apiKey;
@@ -202,7 +202,7 @@ try {
 
   console.log("\n\x1b[1m6. Regression: login must not rotate the API key\x1b[0m");
   const login = await api("POST", "/api/auth/login", {
-    body: { userId: "e2e-operator", password: "hunter2" },
+    body: { userId: "e2e-operator", password: "hunter2-e2e" },
   });
   check("login succeeds", login.status === 200, `got ${login.status}`);
   const afterLogin = await api("GET", "/api/machines", { token: apiKey });

@@ -1,18 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import { db } from "./db.js";
-import { hashApiKey, verifyApiKey, verifyJwt } from "./crypto.js";
-
-let _userCache: { user_id: string; api_key_hash: string }[] | null = null;
-let _cacheTs = 0;
-const CACHE_TTL_MS = 60_000;
-
-function getCachedUsers(): { user_id: string; api_key_hash: string }[] {
-  const now = Date.now();
-  if (_userCache && (now - _cacheTs) < CACHE_TTL_MS) return _userCache!;
-  _userCache = db.prepare("SELECT user_id, api_key_hash FROM users WHERE active = 1").all() as any[];
-  _cacheTs = now;
-  return _userCache!;
-}
+import { hashApiKey, verifyJwt } from "./crypto.js";
 
 declare global {
   namespace Express {
@@ -35,12 +23,18 @@ function tryJwt(token: string): string | null {
   return payload?.userId ? (payload.userId as string) : null;
 }
 
+/**
+ * API-key lookup is O(1): the stored value IS sha256(raw key), so we hash the
+ * presented key and SELECT by it directly. No user scan, no cache, no
+ * staleness window — a key works the instant its account is created and dies
+ * the instant it is rotated.
+ */
 function tryApiKey(raw: string): string | null {
-  const users = getCachedUsers();
-  for (const u of users) {
-    if (verifyApiKey(raw, u.api_key_hash)) return u.user_id;
-  }
-  return null;
+  if (!raw.startsWith("ysk_") || raw.length < 20) return null;
+  const row = db
+    .prepare("SELECT user_id FROM users WHERE api_key_hash = ? AND active = 1")
+    .get(hashApiKey(raw)) as { user_id: string } | undefined;
+  return row?.user_id ?? null;
 }
 
 export function apiKeyAuth(req: Request, res: Response, next: NextFunction): void {
