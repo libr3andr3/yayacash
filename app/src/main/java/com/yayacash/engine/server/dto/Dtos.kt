@@ -140,7 +140,6 @@ data class WebhookEvent(
     val data: PaymentIntentResponse
 )
 
-// ── Async hooks (set-and-forget by the AI agent) ──
 
 @Serializable
 data class CreateHookRequest(

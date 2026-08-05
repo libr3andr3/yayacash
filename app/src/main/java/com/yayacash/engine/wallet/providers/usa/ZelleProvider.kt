@@ -7,35 +7,23 @@ import com.yayacash.engine.wallet.WalletProvider
 import com.yayacash.engine.wallet.PaymentParser
 import javax.inject.Inject
 
-/**
- * ZelleProvider — parses US bank/Zelle notification text for sender + amount.
- * 
- * Supported notification formats:
- *   "John Doe sent you $25.00"
- *   "You received $50.99 from Jane Smith"
- *   "$75 sent by Bob Wilson"
- *   "Zelle: $100 from Alice Brown via John's phone"
- *   "johndoe.zelle@domain.com sent you $30.00"
- */
 class ZelleProvider @Inject constructor() : WalletProvider {
 
     override val walletType = WalletType.ZELLE
     override val currency = Currency.USD
-    // Common Zelle banking apps (will be extended per partner)
     override val packageNames = setOf(
-        "com.electronicclearingservice.zelle",  // Zelle core
-        "com.chase.sig.android",                  // Chase
-        "com.bankofamerica.digitalwallet",       // BofA
-        "com.citi.citibank",                      // Citigroup
-        "com.wellsfargo.payments",                // Wells Fargo
-        "us.morganstanley.rs.app"                 // Morgan Stanley
+        "com.electronicclearingservice.zelle",
+        "com.chase.sig.android",
+        "com.bankofamerica.digitalwallet",
+        "com.citi.citibank",
+        "com.wellsfargo.payments",
+        "us.morganstanley.rs.app"
     )
-    override val maxAmount = 1_000_000L  // $10,000.00 in cents
+    override val maxAmount = 1_000_000L
 
     companion object {
         private const val AMOUNT_PATTERN = """\$?([0-9,]+(?:\.[0-9]{1,2})?)"""
 
-        // Pattern order matters: try most specific first
         private val PATTERN_EMAIL_SENDER = Regex(
             """([\\w.-]+@[\\w.-]+)\s+s[eé]?nt\s+(?:you|a ti)?\s*\$?\$AMOUNT_PATTERN""",
             RegexOption.IGNORE_CASE

@@ -26,10 +26,10 @@ data class WhatsAppUiState(
     val isAuthenticated: Boolean = false,
     val isBusy: Boolean = false,
     val error: String? = null,
-    val connectionStatus: String? = null, // 'connected' | 'connecting' | 'disconnected' | null
+    val connectionStatus: String? = null,
     val linkedPhone: String? = null,
     val qrBitmap: Bitmap? = null,
-    val qrStatus: String? = null, // 'connected' | 'waiting' | 'disconnected'
+    val qrStatus: String? = null,
     val workerRunning: Boolean = false,
     val message: String? = null,
 )
@@ -70,7 +70,6 @@ class WhatsAppViewModel @Inject constructor(
     fun onPasswordChange(value: String) = _uiState.update { it.copy(password = value) }
     fun onBusinessNameChange(value: String) = _uiState.update { it.copy(businessName = value) }
 
-    /** Try login; if the account doesn't exist, register (creates tenant + user). */
     fun connect(phone: String, password: String, businessName: String) {
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true, error = null, message = null) }
@@ -110,7 +109,6 @@ class WhatsAppViewModel @Inject constructor(
         }
     }
 
-    /** Ask the backend to (re)start the Baileys worker for this tenant. */
     fun startWorker() {
         val state = _uiState.value
         if (!state.isAuthenticated) return
@@ -147,7 +145,6 @@ class WhatsAppViewModel @Inject constructor(
         val cfg = settingsRepository.currentAgenteConfig()
         if (!cfg.isAuthenticated) return
 
-        // Status
         agenteClient.whatsappStatus(cfg.url, cfg.token)
             .onSuccess { st ->
                 _uiState.update {
@@ -164,7 +161,6 @@ class WhatsAppViewModel @Inject constructor(
                 _uiState.update { it.copy(error = "Error consultando estado: ${e.message}") }
             }
 
-        // If not connected, fetch the QR
         val st = _uiState.value
         if (st.connectionStatus != "connected") {
             agenteClient.whatsappQr(cfg.url, cfg.token)
@@ -178,7 +174,6 @@ class WhatsAppViewModel @Inject constructor(
                         )
                     }
                     if (qr.status == "waiting" && bitmap == null) {
-                        // QR available server-side but not decodable yet
                         Log.d(TAG, "QR waiting, bitmap null")
                     }
                 }
@@ -188,7 +183,6 @@ class WhatsAppViewModel @Inject constructor(
         }
     }
 
-    /** data:image/png;base64,.... -> Bitmap */
     private fun decodeQrDataUrl(dataUrl: String): Bitmap? {
         return try {
             val b64 = dataUrl.substringAfter(',')

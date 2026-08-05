@@ -2,7 +2,6 @@ package com.yayacash.engine.data.model.onboarding
 
 import kotlinx.serialization.Serializable
 
-// ── API DTOs (wire contract from ENTRY 009) ─────────────────────────────────
 
 @Serializable
 data class BusinessDto(
@@ -82,7 +81,6 @@ data class PlanInfoDto(
 @Serializable
 data class ApiError(val error: String? = null)
 
-// ── Plan catalog (mirrors platform_plans) ──────────────────────────────────
 
 data class PlanOption(
     val slug: String,

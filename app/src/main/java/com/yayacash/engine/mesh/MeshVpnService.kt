@@ -10,18 +10,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-/**
- * MeshVpnService — the phone joins the yaya mesh as a first-class peer.
- *
- * Android's VpnService API creates a tun interface WITHOUT root. Traffic we
- * route here goes to the yaya rendezvous (VPS hub / node), which can then
- * P2P-punch to other nodes and agents. This is the transport layer of the
- * "AI agent on Android" moat: the phone is a node in the mesh, not a client.
- *
- * v1: establish the tun + protect the tunnel socket. The full WireGuard-style
- * handshake/punch lives on the node (verypowerful stack); this service is the
- * device side that plugs into it.
- */
 class MeshVpnService : VpnService() {
 
     companion object {
@@ -47,7 +35,6 @@ class MeshVpnService : VpnService() {
         if (running) return
         try {
             val builder = Builder()
-            // Reserve a private subnet for the mesh.
             builder.addAddress("10.99.0.10", 32)
             builder.addRoute("10.99.0.0", 24)
             builder.addRoute("10.0.0.0", 24)
@@ -63,8 +50,6 @@ class MeshVpnService : VpnService() {
             running = true
             Log.i(TAG, "Mesh VPN established (tun fd=${tunFd!!.fd})")
 
-            // Pump packets between the tun and the mesh socket. v1: read loop
-            // that keeps the fd alive; the transport hookup goes in next.
             scope.launch { pumpLoop() }
         } catch (e: Exception) {
             Log.e(TAG, "startVpn failed", e)
@@ -81,7 +66,6 @@ class MeshVpnService : VpnService() {
             while (running) {
                 val n = input.read(buffer)
                 if (n <= 0) break
-                // v1: echo back so the tun stays alive; wire to mesh socket next.
                 output.write(buffer, 0, n)
             }
         } catch (e: Exception) {

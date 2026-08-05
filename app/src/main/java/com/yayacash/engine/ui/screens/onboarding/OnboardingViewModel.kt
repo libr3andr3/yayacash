@@ -30,23 +30,16 @@ data class OnboardingUiState(
     val error: String? = null,
     val phone: String = "",
     val password: String = "",
-    // OTC (one-time code via WhatsApp)
     val otcCode: String = "",
     val otcRequested: Boolean = false,
     val otcDevCode: String? = null,
     val otcCooldownSec: Int = 0,
-    // Post-verify profile (name, business, optional password)
     val name: String = "",
     val passwordOptional: String = "",
-    // Business
     val business: BusinessEntity = BusinessEntity(),
-    // Location
     val location: LocationEntity = LocationEntity(),
-    // Products
     val products: List<ProductEntity> = emptyList(),
-    // Delivery
     val delivery: DeliveryEntity = DeliveryEntity(),
-    // Flags
     val authDone: Boolean = false,
     val whatsappConnected: Boolean = false,
 )
@@ -68,7 +61,6 @@ class OnboardingViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            // Resume from local drafts if present
             val biz = onboardingDao.getBusiness()
             val loc = onboardingDao.getLocation()
             val prods = onboardingDao.getProducts()
@@ -98,7 +90,6 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
-    // ── Navigation ──────────────────────────────────────────────────────────
     fun selectPlan(slug: String) {
         val plan = PLAN_CATALOG.firstOrNull { it.slug == slug } ?: return
         _uiState.update { it.copy(plan = plan) }
@@ -116,7 +107,7 @@ class OnboardingViewModel @Inject constructor(
         _uiState.update { st ->
             val next = when (st.step) {
                 OnboardingStep.PLAN -> OnboardingStep.AUTH
-                OnboardingStep.AUTH -> OnboardingStep.AUTH // OTC flow controls its own transitions
+                OnboardingStep.AUTH -> OnboardingStep.AUTH
                 OnboardingStep.PROFILE -> OnboardingStep.BUSINESS
                 OnboardingStep.BUSINESS -> OnboardingStep.RUC
                 OnboardingStep.RUC -> OnboardingStep.LOCATION
@@ -146,13 +137,11 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
-    // ── Auth (OTC via WhatsApp) ─────────────────────────────────────────────
     fun onPhoneChange(v: String) = _uiState.update { it.copy(phone = v) }
     fun onOtcCodeChange(v: String) = _uiState.update { it.copy(otcCode = v) }
     fun onNameChange(v: String) = _uiState.update { it.copy(name = v) }
     fun onPasswordOptionalChange(v: String) = _uiState.update { it.copy(passwordOptional = v) }
 
-    /** Step 1: ask the agent to send a code to this phone (arrives in WhatsApp). */
     fun requestOtcCode() {
         val st = _uiState.value
         if (st.phone.isBlank()) return
@@ -191,7 +180,6 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
-    /** Step 2: verify the code → account created, token stored. */
     fun verifyOtcCode() {
         val st = _uiState.value
         if (st.phone.isBlank() || st.otcCode.length != 6) return
@@ -214,7 +202,6 @@ class OnboardingViewModel @Inject constructor(
                             password = "",
                         )
                     }
-                    // Account created — now collect name, business name, optional password.
                     _uiState.update { it.copy(step = OnboardingStep.PROFILE) }
                 }
                 .onFailure { e ->
@@ -225,7 +212,6 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
-    /** Step 3: save name + business name + optional password, then continue. */
     fun saveProfile() {
         val st = _uiState.value
         if (st.name.isBlank() || st.business.businessName.isBlank()) {
@@ -234,16 +220,12 @@ class OnboardingViewModel @Inject constructor(
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true, error = null) }
-            // Prefill business owner + name from the profile step.
             onBusinessChange { it.copy(ownerName = st.name) }
-            // Optional password: persist via agente login path if set (server sets it later).
-            // For v1 we keep it local; the auth token stays valid 7d.
             _uiState.update { it.copy(isBusy = false, passwordOptional = "") }
             continueAfterAuth()
         }
     }
 
-    // ── Business ────────────────────────────────────────────────────────────
     fun onBusinessChange(transform: (BusinessEntity) -> BusinessEntity) {
         val updated = transform(_uiState.value.business)
         _uiState.update { it.copy(business = updated) }
@@ -283,14 +265,12 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
-    // ── RUC ─────────────────────────────────────────────────────────────────
     fun onRucChange(ruc: String, rucName: String) {
         onBusinessChange { it.copy(ruc = ruc.ifBlank { null }, rucBusinessName = rucName.ifBlank { null }) }
     }
 
     fun skipRuc() = nextStep()
 
-    // ── Location ────────────────────────────────────────────────────────────
     fun onLocationChange(transform: (LocationEntity) -> LocationEntity) {
         val updated = transform(_uiState.value.location)
         _uiState.update { it.copy(location = updated) }
@@ -324,7 +304,6 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
-    // ── Products ────────────────────────────────────────────────────────────
     fun addProduct(p: ProductEntity) {
         viewModelScope.launch {
             onboardingDao.upsertProduct(p)
@@ -367,7 +346,6 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
-    // ── Delivery ────────────────────────────────────────────────────────────
     fun onDeliveryChange(transform: (DeliveryEntity) -> DeliveryEntity) {
         val updated = transform(_uiState.value.delivery)
         _uiState.update { it.copy(delivery = updated) }
@@ -409,7 +387,6 @@ class OnboardingViewModel @Inject constructor(
         _uiState.update { it.copy(whatsappConnected = v) }
         if (v) {
             viewModelScope.launch {
-                // small delay so the user sees the success state before DONE
                 kotlinx.coroutines.delay(600)
                 _uiState.update { it.copy(step = OnboardingStep.DONE) }
             }

@@ -19,10 +19,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/**
- * Foreground service that downloads the update APK, verifies its SHA-256
- * against the manifest, and launches the system installer.
- */
 @AndroidEntryPoint(Service::class)
 class UpdateDownloadService : Hilt_UpdateDownloadService() {
 

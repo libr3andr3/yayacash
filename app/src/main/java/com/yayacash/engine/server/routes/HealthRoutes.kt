@@ -29,7 +29,6 @@ fun Route.healthRoutes(
         ))
     }
 
-    // Debug/dev: always-available key generation
     if (apiKeyDao != null && idGenerator != null) {
         post("/debug/key") {
             val rawKey = idGenerator.apiKeySecret()

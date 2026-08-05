@@ -2,8 +2,6 @@ import type { Request, Response, NextFunction } from "express";
 import { db } from "./db.js";
 import { hashApiKey, verifyApiKey, verifyJwt } from "./crypto.js";
 
-// ── User cache for HMAC-key API authentication fallback ─────
-// Cached 60s TTL — rapid retries don't hammer DB on every call.
 let _userCache: { user_id: string; api_key_hash: string }[] | null = null;
 let _cacheTs = 0;
 const CACHE_TTL_MS = 60_000;

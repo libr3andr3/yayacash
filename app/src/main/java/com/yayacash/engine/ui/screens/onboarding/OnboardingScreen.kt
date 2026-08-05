@@ -715,7 +715,6 @@ private fun WhatsAppStep(state: OnboardingUiState, viewModel: OnboardingViewMode
         )
         Button(
             onClick = {
-                // Reuse the existing WhatsApp screen flow: mark connected after link.
                 viewModel.setWhatsappConnected(true)
             },
             modifier = Modifier.fillMaxWidth()

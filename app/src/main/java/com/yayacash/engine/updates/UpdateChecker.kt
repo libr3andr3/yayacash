@@ -16,11 +16,6 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Official update channel: fetches https://yaya.cash/updates/latest.json,
- * compares versionCode, and (optionally) downloads + installs the signed APK
- * after verifying its SHA-256 against the manifest.
- */
 @Singleton
 class UpdateChecker @Inject constructor() {
 
@@ -44,7 +39,6 @@ class UpdateChecker @Inject constructor() {
         val notes: List<String>,
     )
 
-    /** Fetch manifest and decide if a newer version exists. Null on network/parse error. */
     suspend fun checkForUpdate(): UpdateInfo? = withContext(Dispatchers.IO) {
         try {
             val req = Request.Builder().url(MANIFEST_URL).get().build()
@@ -77,10 +71,6 @@ class UpdateChecker @Inject constructor() {
         }
     }
 
-    /**
-     * Download the APK, verify SHA-256 from the manifest, then hand it to the
-     * system installer via FileProvider. Returns the installed intent.
-     */
     suspend fun downloadAndInstall(
         context: Context,
         info: UpdateInfo,
@@ -113,7 +103,6 @@ class UpdateChecker @Inject constructor() {
                 input.close()
             }
 
-            // Verify integrity before install.
             val digest = target.inputStream().use { ins ->
                 val md = MessageDigest.getInstance("SHA-256")
                 val buf = ByteArray(64 * 1024)
@@ -142,6 +131,5 @@ class UpdateChecker @Inject constructor() {
         }
     }
 
-    /** Direct link for "open in browser" fallback. */
     fun apkUri(): Uri = Uri.parse(MANIFEST_URL.replace("latest.json", "yayacash-1.1.0.apk"))
 }

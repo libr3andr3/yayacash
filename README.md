@@ -285,15 +285,39 @@ See [docs/API.md](docs/API.md) for the YayaCash Android HTTP API.
 
 ## Supported wallets
 
-| Wallet | Country |
-|---|---|
-| Yape | Peru |
-| Plin | Peru |
-| Nequi | Colombia |
-| Daviplata | Colombia |
-| Pix (Nubank, Itau, Bradesco, Inter) | Brazil |
-| MercadoPago | Mexico, Argentina, Chile |
-| CoDi / DiMo | Mexico |
+| Wallet | Country | Currency |
+|---|---|---|
+| Yape | Peru | PEN |
+| Plin | Peru | PEN |
+| Nequi | Colombia | COP |
+| Daviplata | Colombia | COP |
+| Pix (Nubank, Itau, Bradesco, Inter) | Brazil | BRL |
+| MercadoPago | Mexico, Argentina, Chile | MXN/ARS/CLP |
+| CoDi / DiMo | Mexico | MXN |
+| Zelle | USA | USD |
+
+## P2P transfers
+
+The backend exposes phone-to-phone transfers between registered users,
+with server-authoritative balances stored in SQLite (`wallets` + `transfers`
+tables, every transfer executed in a single atomic transaction):
+
+```
+POST /api/transfers            { toUserId, amount, currency }
+GET  /api/transfers/history    incoming + outgoing for the caller
+GET  /api/transfers/:txId      single transfer status
+```
+
+Adding a new wallet parser: implement `PaymentParser`
+(`app/.../wallet/PaymentParser.kt`) and register a provider in
+`WalletModule.kt`. `ParserUtil` holds the shared regex/amount helpers.
+
+## Testing
+
+```bash
+cd server && npm run build && node test/e2e.mjs   # 19-check end-to-end suite
+python3 server/test/diagnostic-steps.py           # staged API diagnostic
+```
 
 ## License
 

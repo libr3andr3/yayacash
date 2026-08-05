@@ -3,7 +3,6 @@ package com.yayacash.engine.data.model.onboarding
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-// ── Local Room entities (draft state survives restarts) ─────────────────────
 
 @Entity(tableName = "onboarding_business")
 data class BusinessEntity(
@@ -39,18 +38,18 @@ data class ProductEntity(
     val photoUrl: String? = null,
     val stockQuantity: Double,
     val price: Double,
-    val priceUnit: String, // unit | kg | lb | dozen | medida
+    val priceUnit: String,
     val category: String? = null,
     val active: Boolean = true,
-    val syncState: String = "pending", // pending | synced | failed
+    val syncState: String = "pending",
 )
 
 @Entity(tableName = "onboarding_delivery")
 data class DeliveryEntity(
     @PrimaryKey val id: Int = 1,
     val deliveryEnabled: Boolean = false,
-    val deliveryOptions: String = "[]", // JSON array of pickup|own|yaya
-    val deliveryPrices: String = "[]",  // JSON array of {zone, price}
+    val deliveryOptions: String = "[]",
+    val deliveryPrices: String = "[]",
     val yayaDeliveryOptIn: Boolean = false,
     val deliveryNotes: String? = null,
     val completed: Boolean = false,

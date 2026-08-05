@@ -37,7 +37,6 @@ class UpdateCheckWorker @AssistedInject constructor(
         private const val CHANNEL_ID = "yayacash_updates"
         private const val NOTIFICATION_ID = 4242
 
-        /** Schedule a daily background check (idempotent). */
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(1, TimeUnit.DAYS)
                 .build()
@@ -48,7 +47,6 @@ class UpdateCheckWorker @AssistedInject constructor(
             )
         }
 
-        /** One-shot check from the UI ("Buscar actualizaciones"). */
         fun scheduleOnce(context: Context) {
             val request = androidx.work.OneTimeWorkRequestBuilder<UpdateCheckWorker>()
                 .build()
@@ -66,7 +64,6 @@ class UpdateCheckWorker @AssistedInject constructor(
         return if (posted) Result.success() else Result.retry()
     }
 
-    /** Post a high-visibility notification: "New version available". */
     private suspend fun postUpdateNotification(info: UpdateChecker.UpdateInfo): Boolean {
         val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -79,7 +76,6 @@ class UpdateCheckWorker @AssistedInject constructor(
             )
         }
 
-        // Tap -> open the app (user updates from the in-app banner/settings).
         val contentIntent = PendingIntent.getActivity(
             appContext,
             0,
@@ -87,7 +83,6 @@ class UpdateCheckWorker @AssistedInject constructor(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // Action -> download + install in the background.
         val installIntent = Intent(appContext, UpdateDownloadService::class.java)
         val installPending = PendingIntent.getService(
             appContext,

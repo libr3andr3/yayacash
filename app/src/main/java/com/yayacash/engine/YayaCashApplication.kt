@@ -19,7 +19,6 @@ class YayaCashApplication : Hilt_YayaCashApplication(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
-        // Official update channel: check daily in the background.
         UpdateCheckWorker.schedule(this)
     }
 }

@@ -22,10 +22,6 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Onboarding API client — the app's business wizard posts here (contract from
- * the infra agent, ENTRY 009). All calls Bearer mobile-JWT, tenant-scoped.
- */
 @Serializable
 data class OtcRequestDto(val phone: String)
 
@@ -155,7 +151,6 @@ class OnboardingClient @Inject constructor() {
             }
         }
 
-    /** OTC: request a one-time code (delivered via WhatsApp by the agent). */
     suspend fun otcRequest(base: String, phone: String): Result<OtcRequestResponse> =
         withContext(Dispatchers.IO) {
             try {
@@ -178,7 +173,6 @@ class OnboardingClient @Inject constructor() {
             }
         }
 
-    /** OTC: verify the code → token + tenant + user. */
     suspend fun otcVerify(base: String, phone: String, code: String): Result<AgenteAuthResponse> =
         withContext(Dispatchers.IO) {
             try {

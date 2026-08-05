@@ -35,11 +35,9 @@ enum class WalletType(val displayName: String, val country: String) {
     val isPix: Boolean get() = name.startsWith("PIX_")
     val isMercadoPago: Boolean get() = name.startsWith("MERCADOPAGO_")
 
-    /** Messenger channels carry payment CLAIMS (medium confidence); wallets carry PROOF. */
     val isMessenger: Boolean get() = this == WHATSAPP || this == INSTAGRAM || this == TELEGRAM
 }
 
-/** Confidence of a captured payment signal. Wallets = HIGH (bank confirms receipt). */
 @Serializable
 enum class ChannelConfidence {
     HIGH,
@@ -57,7 +55,6 @@ enum class Currency(val code: String, val symbol: String, val smallestUnitFactor
     CLP("CLP", "$", 1),
     USD("USD", "$", 100);
 
-    /** Parse a raw string amount ("25.99" or "25,99") into smallest units without floating-point errors. */
     fun parseToSmallestUnit(raw: String): Long {
         val cleaned = raw.replace(",", ".").trim()
         return try {

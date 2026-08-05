@@ -6,9 +6,6 @@ import { authMiddleware } from "./auth.js";
 const transfers = Router();
 transfers.use(json());
 
-/**
- * Create a P2P transfer between two users on the yaya.cash platform.
- */
 transfers.post("", authMiddleware, (req, res) => {
   if (!req.userId) {
     res.status(401).json({ error: { type: "unauthorized", message: "Not authenticated" } });
@@ -22,7 +19,6 @@ transfers.post("", authMiddleware, (req, res) => {
     description?: string;
   };
 
-  // ── Validation ──────────────────────────────────────────────
   if (!receiverId?.trim()) {
     res.status(400).json({ error: { type: "invalid_request", message: "receiverId required" } });
     return;
@@ -40,14 +36,11 @@ transfers.post("", authMiddleware, (req, res) => {
     return;
   }
 
-  // Convert dollars to cents if needed (user sends $1 meaning 100 cents)
   const smallestUnits = Math.round(amount * 100);
 
-  // Use a single transaction for atomicity
   let result: { txId: string; senderBalanceAfter: number };
   try {
     result = db.transaction(() => {
-      // 1. Validate sender has enough balance
       const senderWallet = db
         .prepare("SELECT id, balance_cents FROM wallets WHERE user_id = ?")
         .get(req.userId) as { id: string; balance_cents: number } | undefined;
@@ -59,7 +52,6 @@ transfers.post("", authMiddleware, (req, res) => {
         throw new Error("INSUFFICIENT_BALANCE");
       }
 
-      // 2. Validate receiver exists
       const receiverUser = db
         .prepare("SELECT id FROM users WHERE user_id = ? AND active = 1")
         .get(receiverId) as { id: string } | undefined;
@@ -68,7 +60,6 @@ transfers.post("", authMiddleware, (req, res) => {
         throw new Error("RECEIVER_NOT_FOUND");
       }
 
-      // 3. Create or get receiver wallet
       let receiverWalletId: string | undefined;
       const existingReceiverWallet = db
         .prepare("SELECT id FROM wallets WHERE user_id = ?")
@@ -85,15 +76,12 @@ transfers.post("", authMiddleware, (req, res) => {
         receiverWalletId = existingReceiverWallet.id;
       }
 
-      // 4. Deduct sender
       db.prepare(`UPDATE wallets SET balance_cents = balance_cents - ? WHERE id = ?`)
         .run(smallestUnits, senderWallet.id);
 
-      // 5. Credit receiver
       db.prepare(`UPDATE wallets SET balance_cents = balance_cents + ? WHERE id = ?`)
         .run(smallestUnits, receiverWalletId!);
 
-      // 6. Create transfer record
       const txId = generateId("txn");
       const now = Date.now();
       db.prepare(`
@@ -121,16 +109,13 @@ transfers.post("", authMiddleware, (req, res) => {
     id: result.txId,
     senderId: req.userId,
     receiverId,
-    amount: smallestUnits, // in smallest units
+    amount: smallestUnits,
     currency: currency.toUpperCase(),
     status: "COMPLETED",
     createdAt: Date.now(),
   });
 });
 
-/**
- * Get transfer history for the authenticated user.
- */
 transfers.get("/history", authMiddleware, (req, res) => {
   if (!req.userId) {
     res.status(401).json({ error: { type: "unauthorized", message: "Not authenticated" } });
@@ -167,9 +152,6 @@ transfers.get("/history", authMiddleware, (req, res) => {
   });
 });
 
-/**
- * Get a specific transfer by ID.
- */
 transfers.get("/:txId", authMiddleware, (req, res) => {
   if (!req.userId) {
     res.status(401).json({ error: { type: "unauthorized", message: "Not authenticated" } });

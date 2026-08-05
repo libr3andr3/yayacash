@@ -26,11 +26,10 @@ class PaymentMatchingEngine @Inject constructor(
 ) {
     companion object {
         private const val TAG = "PaymentMatchingEngine"
-        private const val CLAIM_WINDOW_MS = 15 * 60_000L // messenger claims valid 15 min
+        private const val CLAIM_WINDOW_MS = 15 * 60_000L
         private const val MAX_CLAIMS = 300
     }
 
-    // Omnichannel: messenger CLAIMS (medium confidence) wait for wallet PROOF (high).
     private data class Claim(
         val notificationId: Long,
         val walletType: WalletType,
@@ -49,7 +48,7 @@ class PaymentMatchingEngine @Inject constructor(
             if (e.value.isEmpty()) it.remove()
         }
         if (claims.size > MAX_CLAIMS) {
-            claims.clear() // simple safety valve; claims are advisory only
+            claims.clear()
         }
     }
 
@@ -92,7 +91,6 @@ class PaymentMatchingEngine @Inject constructor(
     ) {
         val now = System.currentTimeMillis()
 
-        // Messenger channels are CLAIMS — record them and wait for a wallet receipt.
         if (walletType.isMessenger) {
             recordClaim(notificationId, walletType, amountSmallestUnit)
             return
@@ -117,7 +115,6 @@ class PaymentMatchingEngine @Inject constructor(
                 )
                 notificationDao.markMatched(notificationId, intent.id)
 
-                // Omnichannel: a wallet receipt is the proof — correlate any pending claim.
                 correlateClaim(notif?.senderName, amountSmallestUnit, notificationId, intent.id)
 
                 Log.i(TAG, "Payment matched: intent=${intent.id} notification=$notificationId")

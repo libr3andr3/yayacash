@@ -14,13 +14,6 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Client for the agente.ceo WhatsApp commerce backend (the autobot).
- * Covers mobile auth (register/login) + the WhatsApp connection control
- * endpoints (status / qr / connect / disconnect / reset).
- *
- * Base URL: https://agente.ceo  (Caddy -> agente-ceo-autobot-1:3000)
- */
 @Serializable
 data class AgenteLoginRequest(
     val phone: String,
@@ -60,7 +53,7 @@ data class AgenteUserInfo(
 
 @Serializable
 data class AgenteWhatsAppStatus(
-    val connectionStatus: String? = null, // 'connected' | 'connecting' | 'disconnected'
+    val connectionStatus: String? = null,
     val phoneNumber: String? = null,
     val lastConnectedAt: Long? = null,
     val lastQrAt: Long? = null,
@@ -72,8 +65,8 @@ data class AgenteWhatsAppStatus(
 
 @Serializable
 data class AgenteWhatsAppQr(
-    val status: String? = null, // 'connected' | 'waiting' | 'disconnected'
-    val qr: String? = null,     // data:image/png;base64,...
+    val status: String? = null,
+    val qr: String? = null,
 )
 
 @Serializable
@@ -100,7 +93,6 @@ class AgenteClient @Inject constructor() {
 
     private fun bearer(token: String) = "Bearer $token"
 
-    /** POST /api/v1/mobile/auth/login */
     suspend fun login(baseUrl: String, phone: String, password: String): Result<AgenteAuthResponse> =
         withContext(Dispatchers.IO) {
             try {
@@ -124,7 +116,6 @@ class AgenteClient @Inject constructor() {
             }
         }
 
-    /** POST /api/v1/mobile/auth/register — creates tenant + mobile user, returns token. */
     suspend fun register(
         baseUrl: String,
         phone: String,
@@ -156,7 +147,6 @@ class AgenteClient @Inject constructor() {
         }
     }
 
-    /** GET /api/v1/mobile/whatsapp/status */
     suspend fun whatsappStatus(baseUrl: String, token: String): Result<AgenteWhatsAppStatus> =
         withContext(Dispatchers.IO) {
             try {
@@ -179,7 +169,6 @@ class AgenteClient @Inject constructor() {
             }
         }
 
-    /** GET /api/v1/mobile/whatsapp/qr — returns {status, qr(dataUrl)} */
     suspend fun whatsappQr(baseUrl: String, token: String): Result<AgenteWhatsAppQr> =
         withContext(Dispatchers.IO) {
             try {
@@ -202,7 +191,6 @@ class AgenteClient @Inject constructor() {
             }
         }
 
-    /** POST /api/v1/mobile/whatsapp/connect — starts the Baileys worker (generates QR). */
     suspend fun whatsappConnect(baseUrl: String, token: String): Result<AgenteSimpleResponse> =
         withContext(Dispatchers.IO) {
             try {
@@ -225,7 +213,6 @@ class AgenteClient @Inject constructor() {
             }
         }
 
-    /** POST /api/v1/mobile/whatsapp/disconnect */
     suspend fun whatsappDisconnect(baseUrl: String, token: String): Result<AgenteSimpleResponse> =
         withContext(Dispatchers.IO) {
             try {

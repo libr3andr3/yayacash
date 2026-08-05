@@ -16,24 +16,6 @@ import io.ktor.server.routing.post
 
 fun Route.hookRoutes(hookManager: AutoHookManager) {
 
-    /**
-     * POST /v1/hooks — Set an async hook (set-and-forget).
-     *
-     * The AI agent POSTs here and walks away. The phone watches for the trigger
-     * and pushes results back on match/expiry/error.
-     *
-     * Body:
-     * {
-     *   "hook_type": "DUO_PUSH" | "NOTIFICATION" | "ACCESSIBILITY",
-     *   "package_name": "com.duosecurity.duomobile",    // optional, null = any
-     *   "text_pattern": "login.*request",                // optional regex
-     *   "action": "AUTO_ACCEPT" | "NOTIFY" | "CUSTOM",
-     *   "expires_in_minutes": 10,                        // default 10m
-     *   "report_url": "https://...",                     // optional success webhook
-     *   "error_report_url": "https://...",               // optional error webhook
-     *   "metadata": "{}"                                 // optional passthrough
-     * }
-     */
     post("/hooks") {
         val req = call.receive<CreateHookRequest>()
 
@@ -69,17 +51,11 @@ fun Route.hookRoutes(hookManager: AutoHookManager) {
         call.respond(HttpStatusCode.Created, HookResponse.from(hook))
     }
 
-    /**
-     * GET /v1/hooks — List active hooks.
-     */
     get("/hooks") {
         val hooks = hookManager.getActive()
         call.respond(hooks.map { HookResponse.from(it) })
     }
 
-    /**
-     * GET /v1/hooks/{id} — Get a hook by ID.
-     */
     get("/hooks/{id}") {
         val id = call.parameters["id"] ?: run {
             call.respond(HttpStatusCode.BadRequest, errorResponse("Missing id"))
@@ -93,9 +69,6 @@ fun Route.hookRoutes(hookManager: AutoHookManager) {
         call.respond(HookResponse.from(hook))
     }
 
-    /**
-     * DELETE /v1/hooks/{id} — Cancel a hook.
-     */
     delete("/hooks/{id}") {
         val id = call.parameters["id"] ?: run {
             call.respond(HttpStatusCode.BadRequest, errorResponse("Missing id"))
@@ -108,9 +81,6 @@ fun Route.hookRoutes(hookManager: AutoHookManager) {
         }
     }
 
-    /**
-     * GET /v1/hooks/recent — Last N hooks (for agent context injection).
-     */
     get("/hooks/recent") {
         val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 200) ?: 50
         val hooks = hookManager.listRecent(limit)

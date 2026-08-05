@@ -18,16 +18,6 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * AutoHookManager — the AI's async hook engine on the phone.
- *
- * Flow:
- *   1. AI agent POSTs a hook via the local HTTP API (set-and-forget).
- *   2. UniversalNotificationListener captures all notifications.
- *   3. NotificationRouter calls processNotification() — if a hook matches, fire it.
- *   4. Result is reported back (success → reportUrl or agente.ceo; error → errorReportUrl).
- *   5. Hooks auto-expire after their time window.
- */
 @Singleton
 class AutoHookManager @Inject constructor(
     private val hookDao: AutoHookDao,
@@ -131,7 +121,6 @@ class AutoHookManager @Inject constructor(
             reportSuccess(hook, result.message)
         } else if (result.state == "pending") {
             Log.i(TAG, "Duo hook ${hook.id} pending — waiting for expanded notification")
-            // Don't mark anything — stay active for next callback
         } else {
             if (hook.retryCount < hook.maxRetries) {
                 Log.w(TAG, "Duo hook ${hook.id} failed, retry ${hook.retryCount + 1}/${hook.maxRetries}: ${result.message}")
