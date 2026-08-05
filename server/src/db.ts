@@ -67,4 +67,32 @@ db.exec(`
     ended_at        INTEGER,
     status          TEXT DEFAULT 'pending'
   );
+
+  -- Performance index for users.active column (avoids full table scan in tryApiKey)
+  CREATE INDEX IF NOT EXISTS idx_users_active ON users(active);
+
+  -- Performance index for tenants.active column
+  CREATE INDEX IF NOT EXISTS idx_tenants_active ON tenants(active);
+
+  -- P2P wallets
+  CREATE TABLE IF NOT EXISTS wallets (
+    id              TEXT PRIMARY KEY,
+    user_id         TEXT NOT NULL UNIQUE REFERENCES users(user_id),
+    balance_cents   INTEGER NOT NULL DEFAULT 0,
+    currency_code   TEXT NOT NULL DEFAULT 'USD',
+    last_synced_at  INTEGER,
+    created_at      INTEGER NOT NULL
+  );
+
+  -- P2P transfers
+  CREATE TABLE IF NOT EXISTS transfers (
+    id                      TEXT PRIMARY KEY,
+    sender_user_id          TEXT NOT NULL REFERENCES users(user_id),
+    receiver_user_id        TEXT NOT NULL REFERENCES users(user_id),
+    amount_smallest_units   INTEGER NOT NULL,
+    currency_code           TEXT NOT NULL,
+    description             TEXT,
+    status                  TEXT DEFAULT 'COMPLETED',
+    created_at              INTEGER NOT NULL
+  );
 `);

@@ -4,16 +4,22 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import com.yayacash.engine.ui.screens.capabilities.CapabilitiesScreen
 import com.yayacash.engine.ui.screens.dashboard.DashboardScreen
 import com.yayacash.engine.ui.screens.logs.LogScreen
+import com.yayacash.engine.ui.screens.onboarding.OnboardingScreen
 import com.yayacash.engine.ui.screens.settings.SettingsScreen
 import com.yayacash.engine.ui.screens.setup.SetupScreen
+import com.yayacash.engine.ui.screens.whatsapp.WhatsAppScreen
 
 enum class Screen(val route: String) {
     Setup("setup"),
+    Onboarding("onboarding"),
     Dashboard("dashboard"),
     Logs("logs"),
-    Settings("settings")
+    Settings("settings"),
+    WhatsApp("whatsapp"),
+    Capabilities("capabilities")
 }
 
 @Composable
@@ -23,8 +29,15 @@ fun YayaCashNavGraph(
 ) {
     NavHost(
         navController = navController,
-        startDestination = if (isSetupComplete) Screen.Dashboard.route else Screen.Setup.route
+        startDestination = if (isSetupComplete) Screen.Dashboard.route else Screen.Onboarding.route
     ) {
+        composable(Screen.Onboarding.route) {
+            OnboardingScreen(onComplete = {
+                navController.navigate(Screen.Dashboard.route) {
+                    popUpTo(Screen.Onboarding.route) { inclusive = true }
+                }
+            })
+        }
         composable(Screen.Setup.route) {
             SetupScreen(onSetupComplete = {
                 navController.navigate(Screen.Dashboard.route) {
@@ -35,7 +48,9 @@ fun YayaCashNavGraph(
         composable(Screen.Dashboard.route) {
             DashboardScreen(
                 onNavigateToLogs = { navController.navigate(Screen.Logs.route) },
-                onNavigateToSettings = { navController.navigate(Screen.Settings.route) }
+                onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
+                onNavigateToWhatsApp = { navController.navigate(Screen.WhatsApp.route) },
+                onNavigateToCapabilities = { navController.navigate(Screen.Capabilities.route) }
             )
         }
         composable(Screen.Logs.route) {
@@ -43,6 +58,12 @@ fun YayaCashNavGraph(
         }
         composable(Screen.Settings.route) {
             SettingsScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Screen.WhatsApp.route) {
+            WhatsAppScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Screen.Capabilities.route) {
+            CapabilitiesScreen(onBack = { navController.popBackStack() })
         }
     }
 }

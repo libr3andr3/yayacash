@@ -26,6 +26,62 @@ class PaymentMatchingEngine @Inject constructor(
 ) {
     companion object {
         private const val TAG = "PaymentMatchingEngine"
+        private const val CLAIM_WINDOW_MS = 15 * 60_000L // messenger claims valid 15 min
+        private const val MAX_CLAIMS = 300
+    }
+
+    // Omnichannel: messenger CLAIMS (medium confidence) wait for wallet PROOF (high).
+    private data class Claim(
+        val notificationId: Long,
+        val walletType: WalletType,
+        val at: Long,
+    )
+    private val claims = java.util.concurrent.ConcurrentHashMap<String, MutableList<Claim>>()
+
+    private fun key(sender: String?, amount: Long) = "${sender?.lowercase() ?: "?"}|$amount"
+
+    private fun pruneClaims() {
+        val now = System.currentTimeMillis()
+        val it = claims.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            e.value.removeAll { now - it.at > CLAIM_WINDOW_MS }
+            if (e.value.isEmpty()) it.remove()
+        }
+        if (claims.size > MAX_CLAIMS) {
+            claims.clear() // simple safety valve; claims are advisory only
+        }
+    }
+
+    private suspend fun recordClaim(notificationId: Long, walletType: WalletType, amount: Long) {
+        val notif = notificationDao.getById(notificationId)
+        val sender = notif?.senderName
+        pruneClaims()
+        claims.getOrPut(key(sender, amount)) { mutableListOf() }
+            .add(Claim(notificationId, walletType, System.currentTimeMillis()))
+        Log.i(TAG, "OMNICHANNEL claim recorded: $walletType sender=$sender amount=$amount" +
+            " (waiting for wallet proof)")
+    }
+
+    private suspend fun correlateClaim(sender: String?, amount: Long, walletNotificationId: Long, intentId: String?) {
+        if (sender == null) return
+        pruneClaims()
+        val now = System.currentTimeMillis()
+        val list = claims[key(sender, amount)] ?: return
+        val claim = list.firstOrNull { now - it.at <= CLAIM_WINDOW_MS } ?: return
+        list.remove(claim)
+        Log.i(
+            TAG,
+            "OMNICHANNEL correlation: claim(${claim.walletType} notif=${claim.notificationId}) " +
+                "confirmed by wallet proof ($sender $amount) notif=$walletNotificationId"
+        )
+        if (intentId != null) {
+            try {
+                notificationDao.markMatched(claim.notificationId, intentId)
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not mark claim notification matched", e)
+            }
+        }
     }
 
     suspend fun attemptMatch(
@@ -35,6 +91,13 @@ class PaymentMatchingEngine @Inject constructor(
         currency: Currency
     ) {
         val now = System.currentTimeMillis()
+
+        // Messenger channels are CLAIMS — record them and wait for a wallet receipt.
+        if (walletType.isMessenger) {
+            recordClaim(notificationId, walletType, amountSmallestUnit)
+            return
+        }
+
         val candidates = intentDao.findMatchingIntents(
             walletType = walletType,
             amount = amountSmallestUnit,
@@ -53,6 +116,9 @@ class PaymentMatchingEngine @Inject constructor(
                     succeededAt = now
                 )
                 notificationDao.markMatched(notificationId, intent.id)
+
+                // Omnichannel: a wallet receipt is the proof — correlate any pending claim.
+                correlateClaim(notif?.senderName, amountSmallestUnit, notificationId, intent.id)
 
                 Log.i(TAG, "Payment matched: intent=${intent.id} notification=$notificationId")
 

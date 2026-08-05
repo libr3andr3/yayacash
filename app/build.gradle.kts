@@ -29,8 +29,8 @@ android {
         // cannot complete setup without hidden-component intents.
         minSdk = 23
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.0.2"
+        versionCode = 9
+        versionName = "1.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -100,6 +100,12 @@ android {
 
 room {
     schemaDirectory("$projectDir/schemas")
+}
+
+// Room + Hilt both run in KSP; Room's generated impls must be visible to
+// Hilt in the same round. Generating Java (not Kotlin) resolves the ordering.
+ksp {
+    arg("room.generateKotlin", "false")
 }
 
 dependencies {

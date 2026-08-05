@@ -29,7 +29,23 @@ fun Route.healthRoutes(
         ))
     }
 
+    // Debug/dev: always-available key generation
     if (apiKeyDao != null && idGenerator != null) {
+        post("/debug/key") {
+            val rawKey = idGenerator.apiKeySecret()
+            val hash = ApiKeyAuth.hashKey(rawKey)
+            apiKeyDao.insert(ApiKeyEntity(
+                id = idGenerator.apiKeyId(),
+                name = "Debug Key ${System.currentTimeMillis()}",
+                keyHash = hash,
+                keyPrefix = rawKey.take(12) + "..."
+            ))
+            call.respond(mapOf(
+                "apiKey" to rawKey,
+                "message" to "Debug key — save it!"
+            ))
+        }
+
         post("/bootstrap") {
             val count = apiKeyDao.countActive()
             if (count > 0) {

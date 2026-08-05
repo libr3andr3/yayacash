@@ -3,6 +3,7 @@ package com.yayacash.engine
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import com.yayacash.engine.updates.UpdateCheckWorker
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -15,4 +16,10 @@ class YayaCashApplication : Hilt_YayaCashApplication(), Configuration.Provider {
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
             .build()
+
+    override fun onCreate() {
+        super.onCreate()
+        // Official update channel: check daily in the background.
+        UpdateCheckWorker.schedule(this)
+    }
 }

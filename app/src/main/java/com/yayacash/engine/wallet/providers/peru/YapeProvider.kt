@@ -14,7 +14,7 @@ class YapeProvider @Inject constructor() : WalletProvider {
     override val maxAmount = 500_000_00L
 
     companion object {
-        private const val AMOUNT = """S/\.?\s*([0-9,]+\.?[0-9]*)"""
+        private const val AMOUNT = """S/\.?\s*([0-9,]+(?:\.[0-9]{1,2})?)"""
 
         private val PATTERN_TE_ENVIO = Regex("""(.+?)\s+te\s+envio\s+$AMOUNT""", RegexOption.IGNORE_CASE)
         private val PATTERN_RECIBISTE = Regex("""Recibiste\s+de\s+(.+?)\s+por\s+$AMOUNT""", RegexOption.IGNORE_CASE)

@@ -1,6 +1,20 @@
 import type { Request, Response, NextFunction } from "express";
 import { db } from "./db.js";
-import { verifyApiKey, verifyJwt } from "./crypto.js";
+import { hashApiKey, verifyApiKey, verifyJwt } from "./crypto.js";
+
+// ── User cache for HMAC-key API authentication fallback ─────
+// Cached 60s TTL — rapid retries don't hammer DB on every call.
+let _userCache: { user_id: string; api_key_hash: string }[] | null = null;
+let _cacheTs = 0;
+const CACHE_TTL_MS = 60_000;
+
+function getCachedUsers(): { user_id: string; api_key_hash: string }[] {
+  const now = Date.now();
+  if (_userCache && (now - _cacheTs) < CACHE_TTL_MS) return _userCache!;
+  _userCache = db.prepare("SELECT user_id, api_key_hash FROM users WHERE active = 1").all() as any[];
+  _cacheTs = now;
+  return _userCache!;
+}
 
 declare global {
   namespace Express {
@@ -24,10 +38,7 @@ function tryJwt(token: string): string | null {
 }
 
 function tryApiKey(raw: string): string | null {
-  const users = db.prepare("SELECT user_id, api_key_hash FROM users WHERE active = 1").all() as {
-    user_id: string;
-    api_key_hash: string;
-  }[];
+  const users = getCachedUsers();
   for (const u of users) {
     if (verifyApiKey(raw, u.api_key_hash)) return u.user_id;
   }
@@ -42,7 +53,7 @@ export function apiKeyAuth(req: Request, res: Response, next: NextFunction): voi
   }
 
   const raw = header.slice(7);
-  const userId = tryApiKey(raw) || tryJwt(raw);
+  const userId = tryJwt(raw) || tryApiKey(raw);
   if (!userId) {
     res.status(401).json({ error: { type: "authentication_error", message: "Invalid credentials" } });
     return;

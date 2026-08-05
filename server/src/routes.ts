@@ -3,6 +3,7 @@ import { db } from "./db.js";
 import { generateId, generateApiKey, hashPassword, verifyPassword, signJwt, verifyJwt } from "./crypto.js";
 import { authMiddleware, webAuth } from "./auth.js";
 import { sendUnlock } from "./machine-ws.js";
+import transfersRouter from "./routes-transfers.js";
 
 const api = Router();
 api.use(json());
@@ -120,49 +121,56 @@ api.post("/tenants/enroll", authMiddleware, (req, res) => {
   // so re-running setup on the same phone orphaned every machine the operator
   // owned: the app stopped listing them and the ESP32 could never register
   // again. Re-enrolling the same device now returns the tenant it already has.
-  const enrolled = db.transaction(() => {
-    const existing = db
-      .prepare("SELECT id FROM tenants WHERE user_id = ? AND device_id = ? ORDER BY created_at DESC LIMIT 1")
-      .get(userId, deviceId) as { id: string } | undefined;
+  let enrolled: { tenantId: string; reused: boolean; migrated: number };
+  try {
+    enrolled = db.transaction(() => {
+      const existing = db
+        .prepare("SELECT id FROM tenants WHERE user_id = ? AND device_id = ? ORDER BY created_at DESC LIMIT 1")
+        .get(userId, deviceId) as { id: string } | undefined;
 
-    if (existing) {
-      // Same phone as before — reactivate it and stand every other one down.
-      db.prepare("UPDATE tenants SET active = 0, updated_at = ? WHERE user_id = ? AND id != ?").run(
-        now,
-        userId,
-        existing.id,
-      );
-      db.prepare("UPDATE tenants SET active = 1, device_name = ?, updated_at = ? WHERE id = ?").run(
-        deviceName ?? null,
-        now,
-        existing.id,
-      );
-      return { tenantId: existing.id, reused: true, migrated: 0 };
-    }
+      if (existing) {
+        // Same phone as before — reactivate it and stand every other one down.
+        db.prepare("UPDATE tenants SET active = 0, updated_at = ? WHERE user_id = ? AND id != ?").run(
+          now,
+          userId,
+          existing.id,
+        );
+        db.prepare("UPDATE tenants SET active = 1, device_name = ?, updated_at = ? WHERE id = ?").run(
+          deviceName ?? null,
+          now,
+          existing.id,
+        );
+        return { tenantId: existing.id, reused: true, migrated: 0 };
+      }
 
-    // Genuinely a different device. Carry the operator's machines across to it
-    // rather than stranding them on the tenant we are about to deactivate.
-    const previous = db
-      .prepare("SELECT id FROM tenants WHERE user_id = ? AND active = 1")
-      .all(userId) as { id: string }[];
+      // Genuinely a different device. Carry the operator's machines across to it
+      // rather than stranding them on the tenant we are about to deactivate.
+      const previous = db
+        .prepare("SELECT id FROM tenants WHERE user_id = ? AND active = 1")
+        .all(userId) as { id: string }[];
 
-    const tenantId = generateId("tnt");
-    db.prepare(`
-      INSERT INTO tenants (id, user_id, device_id, device_name, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(tenantId, userId, deviceId, deviceName ?? null, now, now);
+      const tenantId = generateId("tnt");
+      db.prepare(`
+        INSERT INTO tenants (id, user_id, device_id, device_name, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(tenantId, userId, deviceId, deviceName ?? null, now, now);
 
-    let migrated = 0;
-    for (const p of previous) {
-      migrated += db
-        .prepare("UPDATE machines SET tenant_id = ?, updated_at = ? WHERE tenant_id = ?")
-        .run(tenantId, now, p.id).changes;
-    }
+      let migrated = 0;
+      for (const p of previous) {
+        migrated += db
+          .prepare("UPDATE machines SET tenant_id = ?, updated_at = ? WHERE tenant_id = ?")
+          .run(tenantId, now, p.id).changes;
+      }
 
-    db.prepare("UPDATE tenants SET active = 0, updated_at = ? WHERE user_id = ? AND id != ?").run(now, userId, tenantId);
+      db.prepare("UPDATE tenants SET active = 0, updated_at = ? WHERE user_id = ? AND id != ?").run(now, userId, tenantId);
 
-    return { tenantId, reused: false, migrated };
-  })();
+      return { tenantId, reused: false, migrated };
+    })();
+  } catch (err: any) {
+    console.error(`[enroll] Transaction FAILED: ${err?.message || err}`, err?.stack);
+    res.status(500).json({ error: { type: "internal_error", message: "Enrollment failed" } });
+    return;
+  }
 
   // Set tenantId on request for downstream use
   req.tenantId = enrolled.tenantId;
