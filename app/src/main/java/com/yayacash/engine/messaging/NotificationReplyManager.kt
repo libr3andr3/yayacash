@@ -77,6 +77,15 @@ class NotificationReplyManager @Inject constructor(
             error = "No action '$actionTitle'. Available: ${snapshot.actions.joinToString(", ")}"
         )
 
+        // Firing a text action with an empty intent is how you send a blank
+        // message to someone. Refuse, and point at the endpoint that carries text.
+        if (action.remoteInputs?.isNotEmpty() == true) {
+            return ReplyResult(
+                false, id, snapshot.packageName,
+                error = "'$actionTitle' expects text — use POST /messages/$id/reply instead"
+            )
+        }
+
         return try {
             action.actionIntent.send(context, 0, Intent())
             ReplyResult(true, id, snapshot.packageName, sent = actionTitle)
