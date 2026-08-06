@@ -21,6 +21,12 @@ data class HeartbeatConfigRequest(
 data class YayaCashConfigRequest(
     val url: String,
     val userId: String,
+    /**
+     * The yaya.cash API key. Optional, because the setup screen stores it itself
+     * after logging in — but without it here a phone can only be provisioned by
+     * hand, which does not scale to a fleet.
+     */
+    val apiKey: String = "",
 )
 
 @Serializable
@@ -73,7 +79,7 @@ fun Route.settingsRoutes(
 
     post("/settings/yayacash") {
         val req = call.receive<YayaCashConfigRequest>()
-        settings.setYayaCashConfig(req.url, req.userId)
+        settings.setYayaCashConfig(req.url, req.userId, req.apiKey)
         call.respond(HttpStatusCode.OK, mapOf("ok" to true))
     }
 
