@@ -61,12 +61,41 @@ class UniversalNotificationListener : Hilt_UniversalNotificationListener() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         android.util.Log.i("NotificationListener", ">>> LISTENER CONNECTED - ready to receive notifications")
-        if (!Features.MESSAGING || !::conversationStore.isInitialized) return
-        conversationStore.attachListener(this)
-        try {
-            conversationStore.seed(activeNotifications)
+
+        val active = try {
+            activeNotifications
         } catch (e: Exception) {
             android.util.Log.w("NotificationListener", "Could not read active notifications", e)
+            null
+        }
+
+        if (Features.MESSAGING && ::conversationStore.isInitialized) {
+            conversationStore.attachListener(this)
+            conversationStore.seed(active)
+        }
+
+        // Catch up on whatever is already in the shade.
+        //
+        // onNotificationPosted only fires for notifications that arrive while we
+        // are bound. Anything that landed while we were not — during a reboot, an
+        // OTA self-update, an app reinstall, or any of the rebinds Android does on
+        // its own — is delivered nowhere, and a payment sitting unread in the
+        // shade is a machine that never opens. Cost us a real Yape on 2026-08-06.
+        //
+        // Safe to replay: the dedup on notification-text hash is what stops a
+        // payment being counted twice across repeated rebinds.
+        if (::notificationRouter.isInitialized && !active.isNullOrEmpty()) {
+            android.util.Log.i("NotificationListener", ">>> Replaying ${active.size} notifications already in the shade")
+            serviceScope.launch {
+                for (sbn in active) {
+                    try {
+                        notificationRouter.route(sbn, replay = true)
+                    } catch (e: Exception) {
+                        android.util.Log.e("NotificationListener", "Replay failed for ${sbn.packageName}", e)
+                    }
+                }
+                android.util.Log.i("NotificationListener", ">>> Replay complete")
+            }
         }
     }
 

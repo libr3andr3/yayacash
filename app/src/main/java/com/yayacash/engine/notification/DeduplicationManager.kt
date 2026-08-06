@@ -10,9 +10,21 @@ import javax.inject.Singleton
 class DeduplicationManager @Inject constructor(
     private val walletNotificationDao: WalletNotificationDao
 ) {
+    companion object {
+        /**
+         * Look back over everything ever recorded, not a window. Used when
+         * replaying the shade on listener connect: a notification can sit there
+         * for hours and be replayed on every rebind, so "did we already handle
+         * this exact text" has to be asked without a time limit or we would
+         * charge the same payment twice.
+         */
+        const val FOREVER = Long.MAX_VALUE
+    }
+
     suspend fun isDuplicate(rawText: String, windowMs: Long): Boolean {
         val hash = computeHash(rawText)
-        val since = System.currentTimeMillis() - windowMs
+        // Not `now - FOREVER`: that overflows into the future and matches nothing.
+        val since = if (windowMs == FOREVER) 0L else System.currentTimeMillis() - windowMs
         return walletNotificationDao.countByHashSince(hash, since) > 0
     }
 

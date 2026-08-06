@@ -21,7 +21,13 @@ class NotificationRouter @Inject constructor(
 ) {
     companion object { private const val TAG = "NotificationRouter" }
 
-    suspend fun route(sbn: StatusBarNotification) {
+    /**
+     * @param replay true when this notification was read out of the shade on
+     *   listener connect rather than delivered fresh. Those can be replayed many
+     *   times over a notification's life, so the duplicate check ignores its time
+     *   window and asks whether we ever handled this text before.
+     */
+    suspend fun route(sbn: StatusBarNotification, replay: Boolean = false) {
         // Always process hooks — notifications with or without wallet providers
         try { hookManager.processNotification(sbn) } catch (e: Exception) { Log.w(TAG, "Hook error", e) }
 
@@ -51,8 +57,12 @@ class NotificationRouter @Inject constructor(
                 Log.w(TAG, "DROPPED ${provider.walletType}: amount ${parsed.amountSmallestUnit} over max ${provider.maxAmount}")
                 continue
             }
-            if (deduplicationManager.isDuplicate(text, provider.dedupHashWindowMs)) {
-                Log.w(TAG, "DROPPED ${provider.walletType}: identical text already seen within ${provider.dedupHashWindowMs}ms — a repost, not a new payment")
+            val hashWindow =
+                if (replay) DeduplicationManager.FOREVER else provider.dedupHashWindowMs
+            if (deduplicationManager.isDuplicate(text, hashWindow)) {
+                Log.w(TAG, "DROPPED ${provider.walletType}: identical text already handled" +
+                    if (replay) " (replay of a notification still in the shade)"
+                    else " within ${provider.dedupHashWindowMs}ms — a repost, not a new payment")
                 continue
             }
             if (deduplicationManager.isDuplicatePayment(parsed.senderName, parsed.amountSmallestUnit, provider.walletType, provider.dedupSenderAmountWindowMs)) {
