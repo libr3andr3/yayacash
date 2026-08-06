@@ -28,6 +28,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.yayacash.engine.R
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +44,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yayacash.engine.data.local.db.ApiKeyDao
 import com.yayacash.engine.data.model.ApiKeyEntity
+import com.yayacash.engine.data.datastore.SettingsRepository
 import com.yayacash.engine.server.auth.ApiKeyAuth
 import com.yayacash.engine.util.IdGenerator
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -51,16 +53,45 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+data class YayaCashAccount(
+    val userId: String,
+    val apiKey: String,
+    val tenantId: String,
+    val enrolled: Boolean,
+)
+
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val apiKeyDao: ApiKeyDao,
-    private val idGenerator: IdGenerator
+    private val idGenerator: IdGenerator,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
 
     val apiKeys = apiKeyDao.getAll()
 
     private val _newKey = MutableStateFlow<String?>(null)
     val newKey: StateFlow<String?> = _newKey
+
+    /**
+     * The yaya.cash account key, which is what enrolls a machine — distinct from
+     * the local keys above, which only open this phone's own API.
+     */
+    private val _yayaCash = MutableStateFlow<YayaCashAccount?>(null)
+    val yayaCash: StateFlow<YayaCashAccount?> = _yayaCash
+
+    init { refreshYayaCash() }
+
+    fun refreshYayaCash() {
+        viewModelScope.launch {
+            val cfg = settings.currentYayaCashConfig()
+            _yayaCash.value = if (cfg.apiKey.isBlank()) null else YayaCashAccount(
+                userId = cfg.userId,
+                apiKey = cfg.apiKey,
+                tenantId = cfg.tenantId,
+                enrolled = cfg.isEnrolled,
+            )
+        }
+    }
 
     fun createApiKey(name: String) {
         viewModelScope.launch {
@@ -91,7 +122,12 @@ fun SettingsScreen(
 ) {
     val apiKeys by viewModel.apiKeys.collectAsState(initial = emptyList())
     val newKey by viewModel.newKey.collectAsState()
+    val yayaCash by viewModel.yayaCash.collectAsState()
+    var showYayaKey by remember { mutableStateOf(false) }
     val context = LocalContext.current
+
+    // Setup may have finished since this screen was last built.
+    LaunchedEffect(Unit) { viewModel.refreshYayaCash() }
     var keyName by remember { mutableStateOf("") }
 
     Scaffold(
@@ -113,6 +149,58 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // The yaya.cash account key. This is the one that enrolls an ESP32,
+            // so it has to be readable from the phone — a merchant cannot type in
+            // a key they were never shown.
+            yayaCash?.let { account ->
+                item {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("Cuenta yaya.cash", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Usa esta API key para vincular una máquina (ESP32).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.Gray
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text("Usuario: ${account.userId}", style = MaterialTheme.typography.bodySmall)
+                            if (account.tenantId.isNotBlank()) {
+                                Text("Tenant: ${account.tenantId}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (!account.enrolled) {
+                                Text(
+                                    "Teléfono aún no vinculado — completa la configuración.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFF9A825)
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                if (showYayaKey) account.apiKey
+                                else account.apiKey.take(8) + "…".repeat(3) + account.apiKey.takeLast(4),
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { showYayaKey = !showYayaKey }) {
+                                    Text(if (showYayaKey) "Ocultar" else "Mostrar")
+                                }
+                                OutlinedButton(onClick = {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(
+                                        ClipData.newPlainText("yaya.cash API Key", account.apiKey)
+                                    )
+                                }) {
+                                    Text(stringResource(R.string.settings_copy))
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+
             item {
                 Text(stringResource(R.string.settings_apikeys), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
