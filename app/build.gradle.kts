@@ -49,10 +49,13 @@ android {
         create("cash") {
             dimension = "product"
             applicationId = "com.yayacash.engine"
+            buildConfigField("int", "SERVER_PORT", "8080")
         }
         create("agent") {
             dimension = "product"
             applicationId = "tech.yaya.agent"
+            // Distinct port: the two are meant to run on the same handset.
+            buildConfigField("int", "SERVER_PORT", "8081")
         }
     }
 
@@ -72,10 +75,8 @@ android {
         }
     }
 
+    // SERVER_PORT is set per flavor, not here — a build type would override it.
     buildTypes {
-        debug {
-            buildConfigField("int", "SERVER_PORT", "8080")
-        }
         release {
             if (hasSigningConfig) signingConfig = signingConfigs.getByName("release")
             // Minification is OFF, deliberately.
@@ -100,7 +101,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            buildConfigField("int", "SERVER_PORT", "8080")
         }
     }
     compileOptions {
