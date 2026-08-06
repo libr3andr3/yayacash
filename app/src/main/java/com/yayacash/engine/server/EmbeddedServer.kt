@@ -13,11 +13,13 @@ import com.yayacash.engine.hooks.AutoHookManager
 import com.yayacash.engine.Features
 import com.yayacash.engine.messaging.ConversationStore
 import com.yayacash.engine.messaging.NotificationReplyManager
+import com.yayacash.engine.messaging.SmsGateway
 import com.yayacash.engine.server.routes.healthRoutes
 import com.yayacash.engine.server.routes.hookRoutes
 import com.yayacash.engine.server.routes.messageRoutes
 import com.yayacash.engine.server.routes.paymentIntentRoutes
 import com.yayacash.engine.server.routes.settingsRoutes
+import com.yayacash.engine.server.routes.smsRoutes
 import com.yayacash.engine.server.routes.testRoutes
 import com.yayacash.engine.server.routes.walletRoutes
 import com.yayacash.engine.server.routes.webhookRoutes
@@ -63,6 +65,7 @@ class EmbeddedServer @Inject constructor(
     private val hookManager: AutoHookManager,
     private val conversationStore: ConversationStore,
     private val replyManager: NotificationReplyManager,
+    private val smsGateway: SmsGateway,
 ) {
     private var server: KtorEmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
     private var startTime: Long = 0
@@ -111,6 +114,7 @@ class EmbeddedServer @Inject constructor(
                     settingsRoutes(settings, yayaCashClient)
                     hookRoutes(hookManager)
                     if (Features.MESSAGING) messageRoutes(conversationStore, replyManager)
+                    if (Features.SMS) smsRoutes(smsGateway)
                 }
             }
         }.start(wait = false)

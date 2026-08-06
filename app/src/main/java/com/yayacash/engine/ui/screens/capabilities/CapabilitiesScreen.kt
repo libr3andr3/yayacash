@@ -1,5 +1,7 @@
 package com.yayacash.engine.ui.screens.capabilities
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,6 +26,10 @@ fun CapabilitiesScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
+
+    val requestPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { viewModel.refresh(context) }
 
     LaunchedEffect(Unit) { viewModel.refresh(context) }
 
@@ -54,7 +60,14 @@ fun CapabilitiesScreen(
                 Spacer(Modifier.height(12.dp))
             }
             items(state.items) { cap ->
-                Card(Modifier.fillMaxWidth()) {
+                // A permission the user can actually grant from here, instead of
+                // a red cross with nowhere to go.
+                val requestable = !cap.granted && cap.permission != null
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { cap.permission?.let(requestPermission::launch) },
+                    enabled = requestable,
+                ) {
                     Row(
                         modifier = Modifier.padding(16.dp).fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
