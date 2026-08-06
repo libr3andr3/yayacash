@@ -31,15 +31,34 @@ class NotificationRouter @Inject constructor(
         val extras = sbn.notification.extras ?: return
         val text = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
             ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-            ?: return
+            ?: run {
+                Log.w(TAG, "DROPPED ${sbn.packageName}: wallet notification carried no text")
+                return
+            }
 
         Log.i(TAG, ">>> Text from ${sbn.packageName}: $text")
 
+        // Every exit below used to be a silent `continue`. When a real Yape went
+        // missing in the field there was no way to tell which filter ate it, so
+        // each one now says so by name.
         for (provider in providers) {
-            val parsed = provider.parseNotification(text) ?: continue
-            if (parsed.amountSmallestUnit > provider.maxAmount) continue
-            if (deduplicationManager.isDuplicate(text, provider.dedupHashWindowMs)) continue
-            if (deduplicationManager.isDuplicatePayment(parsed.senderName, parsed.amountSmallestUnit, provider.walletType, provider.dedupSenderAmountWindowMs)) continue
+            val parsed = provider.parseNotification(text) ?: run {
+                Log.w(TAG, "DROPPED ${provider.walletType}: no pattern matched '$text'")
+                null
+            } ?: continue
+
+            if (parsed.amountSmallestUnit > provider.maxAmount) {
+                Log.w(TAG, "DROPPED ${provider.walletType}: amount ${parsed.amountSmallestUnit} over max ${provider.maxAmount}")
+                continue
+            }
+            if (deduplicationManager.isDuplicate(text, provider.dedupHashWindowMs)) {
+                Log.w(TAG, "DROPPED ${provider.walletType}: identical text already seen within ${provider.dedupHashWindowMs}ms — a repost, not a new payment")
+                continue
+            }
+            if (deduplicationManager.isDuplicatePayment(parsed.senderName, parsed.amountSmallestUnit, provider.walletType, provider.dedupSenderAmountWindowMs)) {
+                Log.w(TAG, "DROPPED ${provider.walletType}: ${parsed.senderName} already paid ${parsed.amountSmallestUnit} within ${provider.dedupSenderAmountWindowMs}ms")
+                continue
+            }
 
             val hash = deduplicationManager.computeHash(text)
             val notifId = walletNotificationDao.insert(WalletNotificationEntity(

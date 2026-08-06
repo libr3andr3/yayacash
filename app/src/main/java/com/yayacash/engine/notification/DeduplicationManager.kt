@@ -16,12 +16,21 @@ class DeduplicationManager @Inject constructor(
         return walletNotificationDao.countByHashSince(hash, since) > 0
     }
 
+    /**
+     * Guards against the same person paying the same amount twice in quick
+     * succession — but only for wallets whose notifications carry nothing unique
+     * per payment. A window of 0 disables it, which is the right setting when the
+     * text itself is already unique (see [WalletProvider.dedupSenderAmountWindowMs]):
+     * two genuine payments would otherwise look identical and the second would be
+     * thrown away.
+     */
     suspend fun isDuplicatePayment(
         senderName: String,
         amount: Long,
         walletType: WalletType,
         windowMs: Long
     ): Boolean {
+        if (windowMs <= 0) return false
         val since = System.currentTimeMillis() - windowMs
         return walletNotificationDao.countBySenderAmountWalletSince(senderName, amount, walletType, since) > 0
     }

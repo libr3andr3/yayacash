@@ -13,6 +13,18 @@ class YapeProvider @Inject constructor() : WalletProvider {
     override val packageNames = setOf("com.bcp.innovacxion.yapeapp")
     override val maxAmount = 500_000_00L
 
+    /**
+     * Off, deliberately.
+     *
+     * Yape puts a different security code in every notification, so the text hash
+     * already tells two genuine payments apart — which is the only thing dedup is
+     * for. Leaving the sender+amount guard on threw away real money: the same
+     * customer buying twice from a vending machine inside two minutes, or anyone
+     * testing with repeated S/1 payments, silently lost every payment after the
+     * first. Observed in the field on 2026-08-06.
+     */
+    override val dedupSenderAmountWindowMs = 0L
+
     companion object {
         private const val AMOUNT = """S/\.?\s*([0-9,]+(?:\.[0-9]{1,2})?)"""
 
