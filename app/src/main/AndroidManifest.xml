@@ -12,13 +12,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- Agent moat: mesh VPN + on-device senses -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.CAMERA" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.BIND_VPN_SERVICE"
-        tools:ignore="ProtectedPermissions" />
+    <!-- The mesh VPN and the on-device senses are declared by the `agent`
+         flavor only. Yaya.Cash ships without them. -->
 
     <application
         android:name=".YayaCashApplication"
@@ -70,16 +65,6 @@
             android:name=".updates.UpdateDownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
-
-        <!-- Agent moat: the phone joins the yaya mesh as a VPN peer -->
-        <service
-            android:name=".mesh.MeshVpnService"
-            android:permission="android.permission.BIND_VPN_SERVICE"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.net.VpnService" />
-            </intent-filter>
-        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

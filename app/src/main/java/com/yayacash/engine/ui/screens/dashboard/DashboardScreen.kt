@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import com.yayacash.engine.Features
 import com.yayacash.engine.R
 import com.yayacash.engine.ui.labelRes
 import androidx.compose.runtime.collectAsState
@@ -111,7 +112,8 @@ fun DashboardScreen(
                 }
             }
 
-            item {
+            // Yaya.Cash is a payment terminal; chat linking belongs to the agent.
+            if (Features.MESSAGING) item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = onNavigateToWhatsApp,

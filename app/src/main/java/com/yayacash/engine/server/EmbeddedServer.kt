@@ -10,8 +10,12 @@ import com.yayacash.engine.data.local.db.WalletNotificationDao
 import com.yayacash.engine.engine.PaymentMatchingEngine
 import com.yayacash.engine.data.datastore.SettingsRepository
 import com.yayacash.engine.hooks.AutoHookManager
+import com.yayacash.engine.Features
+import com.yayacash.engine.messaging.ConversationStore
+import com.yayacash.engine.messaging.NotificationReplyManager
 import com.yayacash.engine.server.routes.healthRoutes
 import com.yayacash.engine.server.routes.hookRoutes
+import com.yayacash.engine.server.routes.messageRoutes
 import com.yayacash.engine.server.routes.paymentIntentRoutes
 import com.yayacash.engine.server.routes.settingsRoutes
 import com.yayacash.engine.server.routes.testRoutes
@@ -57,6 +61,8 @@ class EmbeddedServer @Inject constructor(
     private val settings: SettingsRepository,
     private val yayaCashClient: YayaCashClient,
     private val hookManager: AutoHookManager,
+    private val conversationStore: ConversationStore,
+    private val replyManager: NotificationReplyManager,
 ) {
     private var server: KtorEmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
     private var startTime: Long = 0
@@ -104,6 +110,7 @@ class EmbeddedServer @Inject constructor(
                     testRoutes(notificationDao, matchingEngine)
                     settingsRoutes(settings, yayaCashClient)
                     hookRoutes(hookManager)
+                    if (Features.MESSAGING) messageRoutes(conversationStore, replyManager)
                 }
             }
         }.start(wait = false)

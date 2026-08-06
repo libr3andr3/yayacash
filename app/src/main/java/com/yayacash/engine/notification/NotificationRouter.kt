@@ -26,14 +26,14 @@ class NotificationRouter @Inject constructor(
         try { hookManager.processNotification(sbn) } catch (e: Exception) { Log.w(TAG, "Hook error", e) }
 
         val providers = walletRegistry.getByPackage(sbn.packageName)
-        if (providers.isEmpty()) { Log.d(TAG, "No providers for \${sbn.packageName}"); return }
+        if (providers.isEmpty()) { Log.d(TAG, "No providers for ${sbn.packageName}"); return }
 
         val extras = sbn.notification.extras ?: return
         val text = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
             ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
             ?: return
 
-        Log.i(TAG, ">>> Text from \${sbn.packageName}: \$text")
+        Log.i(TAG, ">>> Text from ${sbn.packageName}: $text")
 
         for (provider in providers) {
             val parsed = provider.parseNotification(text) ?: continue
