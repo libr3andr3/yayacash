@@ -22,17 +22,41 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.yayacash.engine"
         // Android 6.0. The lowest level where both the notification-listener
         // settings screen (API 22) and the doze whitelist (API 23) exist, so
         // the whole setup flow works. API 21/22 is ~0.3% of live devices and
         // cannot complete setup without hidden-component intents.
         minSdk = 23
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.0.2"
+        versionCode = 10
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // Two products out of one codebase.
+    //
+    //   cash  — Yaya.Cash. Payments only: wallet notifications in, machine
+    //           unlock out. Keeps the original applicationId so handsets already
+    //           in the field upgrade in place. Deliberately asks for no camera,
+    //           microphone, location or VPN rights — a merchant installing a
+    //           payment terminal should not be handing over the phone.
+    //   agent — Yaya. The full agent: everything above plus notification reply
+    //           and the mesh VPN. Separate applicationId, so both can sit on one
+    //           phone without fighting.
+    flavorDimensions += "product"
+    productFlavors {
+        create("cash") {
+            dimension = "product"
+            applicationId = "com.yayacash.engine"
+            buildConfigField("int", "SERVER_PORT", "8080")
+        }
+        create("agent") {
+            dimension = "product"
+            applicationId = "tech.yaya.agent"
+            // Distinct port: the two are meant to run on the same handset.
+            buildConfigField("int", "SERVER_PORT", "8081")
+        }
     }
 
     signingConfigs {
@@ -51,10 +75,8 @@ android {
         }
     }
 
+    // SERVER_PORT is set per flavor, not here — a build type would override it.
     buildTypes {
-        debug {
-            buildConfigField("int", "SERVER_PORT", "8080")
-        }
         release {
             if (hasSigningConfig) signingConfig = signingConfigs.getByName("release")
             // Minification is OFF, deliberately.
@@ -79,7 +101,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            buildConfigField("int", "SERVER_PORT", "8080")
         }
     }
     compileOptions {
@@ -100,6 +121,12 @@ android {
 
 room {
     schemaDirectory("$projectDir/schemas")
+}
+
+// Room + Hilt both run in KSP; Room's generated impls must be visible to
+// Hilt in the same round. Generating Java (not Kotlin) resolves the ordering.
+ksp {
+    arg("room.generateKotlin", "false")
 }
 
 dependencies {

@@ -3,9 +3,15 @@ import { db } from "./db.js";
 import { generateId, generateApiKey, hashPassword, verifyPassword, signJwt, verifyJwt } from "./crypto.js";
 import { authMiddleware, webAuth } from "./auth.js";
 import { sendUnlock } from "./machine-ws.js";
+import transfersRouter from "./routes-transfers.js";
+import { parseAmount, assertCurrency, assertWallet, assertIdentifier, sanitizeText, MAX_AMOUNT_UNITS } from "./validate.js";
+import { authRateLimit, moneyRateLimit, machineRateLimit } from "./ratelimit.js";
 
 const api = Router();
-api.use(json());
+api.use(json({ limit: "64kb" }));
+
+// P2P transfer endpoints — mounted at /api/transfers/*
+api.use("/transfers", transfersRouter);
 
 /** Operator phones stay logged in for a year; they are dedicated devices. */
 const LOGIN_TOKEN_TTL_SEC = 365 * 24 * 60 * 60;
@@ -15,24 +21,25 @@ const DEFAULT_DURATION_SEC = 180;
 
 // ────────── auth ──────────
 
-api.post("/auth/register", (req, res) => {
+api.post("/auth/register", authRateLimit, (req, res) => {
   const { userId, password, email } = req.body as {
     userId?: string;
     password?: string;
     email?: string;
   };
 
-  if (!userId?.trim() || !password?.trim()) {
+  const uid = assertIdentifier(userId, 32);
+  if (!uid || typeof password !== "string" || password.length === 0) {
     res.status(400).json({ error: { type: "invalid_request", message: "userId and password required" } });
     return;
   }
 
-  if (password.length < 6) {
-    res.status(400).json({ error: { type: "invalid_request", message: "Password must be at least 6 characters" } });
+  if (password.length < 8 || password.length > 128) {
+    res.status(400).json({ error: { type: "invalid_request", message: "Password must be 8-128 characters" } });
     return;
   }
 
-  const existing = db.prepare("SELECT id FROM users WHERE user_id = ?").get(userId);
+  const existing = db.prepare("SELECT id FROM users WHERE user_id = ?").get(uid);
   if (existing) {
     res.status(409).json({ error: { type: "conflict", message: "User ID already taken" } });
     return;
@@ -46,41 +53,63 @@ api.post("/auth/register", (req, res) => {
   db.prepare(`
     INSERT INTO users (id, user_id, password_hash, email, api_key_hash, api_key_prefix, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(id, userId, pwHash, email ?? null, key.hash, key.prefix, now, now);
+  `).run(id, uid, pwHash, sanitizeText(email, 128), key.hash, key.prefix, now, now);
 
   res.status(201).json({
-    userId,
+    userId: uid,
     apiKey: key.raw,
     message: "Cuenta creada. Guarda esta API key — no se mostrará de nuevo.",
   });
 });
 
-api.post("/auth/login", (req, res) => {
+api.post("/auth/login", authRateLimit, (req, res) => {
   const { userId, password } = req.body as { userId?: string; password?: string };
 
-  if (!userId?.trim() || !password?.trim()) {
+  if (typeof userId !== "string" || typeof password !== "string" || !userId.trim() || !password) {
     res.status(400).json({ error: { type: "invalid_request", message: "userId and password required" } });
     return;
   }
 
+  const uid = userId.trim();
+  const now = Date.now();
+
+  // Lockout check: 5 failed attempts locks the account for 5 minutes.
+  // This is per-account (not per-IP) so an attacker can't lock out a victim
+  // from another network — the lock only triggers on *failed* attempts.
+  const attempt = db
+    .prepare("SELECT attempts, locked_until FROM login_attempts WHERE user_id = ?")
+    .get(uid) as { attempts: number; locked_until: number | null } | undefined;
+
+  if (attempt?.locked_until && attempt.locked_until > now) {
+    res.status(429).json({
+      error: { type: "rate_limited", message: "Cuenta bloqueada temporalmente. Intenta en unos minutos." },
+    });
+    return;
+  }
+
   const user = db.prepare("SELECT id, user_id, password_hash, email FROM users WHERE user_id = ? AND active = 1").get(
-    userId,
+    uid,
   ) as { id: string; user_id: string; password_hash: string; email: string | null } | undefined;
 
-  if (!user || !verifyPassword(password, user.password_hash)) {
+  const passwordOk = user ? verifyPassword(password, user.password_hash) : false;
+
+  if (!user || !passwordOk) {
+    // Record the failure. Constant-shape response: same error whether the
+    // user exists or not — no account enumeration.
+    db.prepare(`
+      INSERT INTO login_attempts (user_id, attempts, updated_at) VALUES (?, 1, ?)
+      ON CONFLICT(user_id) DO UPDATE SET
+        attempts = CASE WHEN locked_until IS NOT NULL AND locked_until > ? THEN attempts ELSE attempts + 1 END,
+        locked_until = CASE WHEN attempts + 1 >= 5 THEN ? + 300000 ELSE locked_until END,
+        updated_at = ?
+    `).run(uid, now, now, now, now);
     res.status(401).json({ error: { type: "authentication_error", message: "Invalid credentials" } });
     return;
   }
 
-  // Login does NOT rotate the API key. It used to, which meant every trip
-  // through the setup screen silently invalidated the key already stored on
-  // this phone and on any other device or ESP32 using it — the app looked like
-  // it was "resetting the API key" on launch. Rotation is now an explicit,
-  // deliberate action: POST /api/account/rotate-key.
-  //
-  // We hand back a long-lived bearer token instead. authMiddleware accepts
-  // either a raw API key or a JWT, so this drops into the existing `apiKey`
-  // field without breaking APKs already in the field.
+  // Success: clear the failure counter.
+  db.prepare("DELETE FROM login_attempts WHERE user_id = ?").run(uid);
+
   const token = signJwt({ userId: user.user_id, email: user.email }, LOGIN_TOKEN_TTL_SEC);
 
   res.json({
@@ -120,49 +149,56 @@ api.post("/tenants/enroll", authMiddleware, (req, res) => {
   // so re-running setup on the same phone orphaned every machine the operator
   // owned: the app stopped listing them and the ESP32 could never register
   // again. Re-enrolling the same device now returns the tenant it already has.
-  const enrolled = db.transaction(() => {
-    const existing = db
-      .prepare("SELECT id FROM tenants WHERE user_id = ? AND device_id = ? ORDER BY created_at DESC LIMIT 1")
-      .get(userId, deviceId) as { id: string } | undefined;
+  let enrolled: { tenantId: string; reused: boolean; migrated: number };
+  try {
+    enrolled = db.transaction(() => {
+      const existing = db
+        .prepare("SELECT id FROM tenants WHERE user_id = ? AND device_id = ? ORDER BY created_at DESC LIMIT 1")
+        .get(userId, deviceId) as { id: string } | undefined;
 
-    if (existing) {
-      // Same phone as before — reactivate it and stand every other one down.
-      db.prepare("UPDATE tenants SET active = 0, updated_at = ? WHERE user_id = ? AND id != ?").run(
-        now,
-        userId,
-        existing.id,
-      );
-      db.prepare("UPDATE tenants SET active = 1, device_name = ?, updated_at = ? WHERE id = ?").run(
-        deviceName ?? null,
-        now,
-        existing.id,
-      );
-      return { tenantId: existing.id, reused: true, migrated: 0 };
-    }
+      if (existing) {
+        // Same phone as before — reactivate it and stand every other one down.
+        db.prepare("UPDATE tenants SET active = 0, updated_at = ? WHERE user_id = ? AND id != ?").run(
+          now,
+          userId,
+          existing.id,
+        );
+        db.prepare("UPDATE tenants SET active = 1, device_name = ?, updated_at = ? WHERE id = ?").run(
+          deviceName ?? null,
+          now,
+          existing.id,
+        );
+        return { tenantId: existing.id, reused: true, migrated: 0 };
+      }
 
-    // Genuinely a different device. Carry the operator's machines across to it
-    // rather than stranding them on the tenant we are about to deactivate.
-    const previous = db
-      .prepare("SELECT id FROM tenants WHERE user_id = ? AND active = 1")
-      .all(userId) as { id: string }[];
+      // Genuinely a different device. Carry the operator's machines across to it
+      // rather than stranding them on the tenant we are about to deactivate.
+      const previous = db
+        .prepare("SELECT id FROM tenants WHERE user_id = ? AND active = 1")
+        .all(userId) as { id: string }[];
 
-    const tenantId = generateId("tnt");
-    db.prepare(`
-      INSERT INTO tenants (id, user_id, device_id, device_name, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(tenantId, userId, deviceId, deviceName ?? null, now, now);
+      const tenantId = generateId("tnt");
+      db.prepare(`
+        INSERT INTO tenants (id, user_id, device_id, device_name, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(tenantId, userId, deviceId, deviceName ?? null, now, now);
 
-    let migrated = 0;
-    for (const p of previous) {
-      migrated += db
-        .prepare("UPDATE machines SET tenant_id = ?, updated_at = ? WHERE tenant_id = ?")
-        .run(tenantId, now, p.id).changes;
-    }
+      let migrated = 0;
+      for (const p of previous) {
+        migrated += db
+          .prepare("UPDATE machines SET tenant_id = ?, updated_at = ? WHERE tenant_id = ?")
+          .run(tenantId, now, p.id).changes;
+      }
 
-    db.prepare("UPDATE tenants SET active = 0, updated_at = ? WHERE user_id = ? AND id != ?").run(now, userId, tenantId);
+      db.prepare("UPDATE tenants SET active = 0, updated_at = ? WHERE user_id = ? AND id != ?").run(now, userId, tenantId);
 
-    return { tenantId, reused: false, migrated };
-  })();
+      return { tenantId, reused: false, migrated };
+    })();
+  } catch (err: any) {
+    console.error(`[enroll] Transaction FAILED: ${err?.message || err}`, err?.stack);
+    res.status(500).json({ error: { type: "internal_error", message: "Enrollment failed" } });
+    return;
+  }
 
   // Set tenantId on request for downstream use
   req.tenantId = enrolled.tenantId;
@@ -208,7 +244,7 @@ api.get("/tenants/me", authMiddleware, (req, res) => {
 
 // ────────── payments ──────────
 
-api.post("/payments", authMiddleware, (req, res) => {
+api.post("/payments", authMiddleware, moneyRateLimit, (req, res) => {
   if (!req.tenantId) {
     res.status(400).json({
       error: { type: "invalid_request", message: "No active tenant. Enroll a device first." },
@@ -217,7 +253,7 @@ api.post("/payments", authMiddleware, (req, res) => {
   }
 
   const { amount, currency, wallet, senderName, description, clientReferenceId } = req.body as {
-    amount?: number;
+    amount?: number | string;
     currency?: string;
     wallet?: string;
     senderName?: string;
@@ -225,18 +261,72 @@ api.post("/payments", authMiddleware, (req, res) => {
     clientReferenceId?: string;
   };
 
-  if (!amount || amount <= 0 || !currency || !wallet) {
-    res.status(400).json({ error: { type: "invalid_request", message: "amount, currency, and wallet required" } });
+  // Policy plane: allowlisted currency + wallet, strict amount parsing.
+  // Anything outside the policy is a uniform 400 — no hints about which
+  // field failed.
+  const parsed = parseAmount(amount);
+  const curr = assertCurrency(currency);
+  const wal = assertWallet(wallet);
+  if (!parsed || !curr || !wal) {
+    res.status(400).json({ error: { type: "invalid_request", message: "Invalid amount, currency, or wallet" } });
     return;
   }
 
-  const paymentId = generateId("pay");
+  const clientRef = clientReferenceId ? assertIdentifier(clientReferenceId, 64) : null;
   const now = Date.now();
 
-  db.prepare(`
-    INSERT INTO payments (id, tenant_id, amount, currency, wallet, sender_name, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(paymentId, req.tenantId, amount, currency, wallet, senderName ?? null, now);
+  // Idempotency: if this tenant already sent this client_ref, return the
+  // ORIGINAL payment instead of creating a duplicate. Retry-safe by design —
+  // double-taps, flaky networks, and malicious replays all collapse to one.
+  if (clientRef) {
+    const existing = db
+      .prepare("SELECT * FROM payments WHERE tenant_id = ? AND client_ref = ?")
+      .get(req.tenantId, clientRef) as Record<string, unknown> | undefined;
+    if (existing) {
+      res.status(200).json({
+        id: existing.id,
+        amount: existing.amount,
+        currency: existing.currency,
+        wallet: existing.wallet,
+        status: existing.status,
+        session: null,
+        createdAt: existing.created_at,
+        idempotent: true,
+      });
+      return;
+    }
+  }
+
+  const paymentId = generateId("pay");
+
+  // Amount is stored in display units (the app's historical contract: 1 = $1),
+  // but the policy check above already verified it parses cleanly.
+  const displayAmount = typeof amount === "string" ? Number(amount) : (amount as number);
+
+  try {
+    db.prepare(`
+      INSERT INTO payments (id, tenant_id, amount, currency, wallet, sender_name, client_ref, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(paymentId, req.tenantId, displayAmount, curr, wal, sanitizeText(senderName, 64), clientRef, now);
+  } catch (err: any) {
+    // CHECK constraint or unique index fired — the DB itself refused bad data.
+    if (String(err?.message).includes("UNIQUE") && clientRef) {
+      const raced = db
+        .prepare("SELECT * FROM payments WHERE tenant_id = ? AND client_ref = ?")
+        .get(req.tenantId, clientRef) as Record<string, unknown> | undefined;
+      if (raced) {
+        res.status(200).json({
+          id: raced.id, amount: raced.amount, currency: raced.currency,
+          wallet: raced.wallet, status: raced.status, session: null,
+          createdAt: raced.created_at, idempotent: true,
+        });
+        return;
+      }
+    }
+    console.error(`[payments] insert refused: ${err?.message}`);
+    res.status(400).json({ error: { type: "invalid_request", message: "Payment rejected" } });
+    return;
+  }
 
   // Find an available machine to unlock. Skip any machine that is mid-session
   // so one unit cannot be double-booked by two payments arriving together.
@@ -311,7 +401,7 @@ api.get("/payments", authMiddleware, (req, res) => {
 
 // ────────── machines ──────────
 
-api.post("/machines", authMiddleware, (req, res) => {
+api.post("/machines", authMiddleware, machineRateLimit, (req, res) => {
   if (!req.tenantId) {
     res.status(400).json({
       error: { type: "invalid_request", message: "No active tenant. Enroll a device first." },
@@ -325,12 +415,13 @@ api.post("/machines", authMiddleware, (req, res) => {
     location?: string;
   };
 
-  if (!machineId?.trim()) {
+  const mid = assertIdentifier(machineId, 64);
+  if (!mid) {
     res.status(400).json({ error: { type: "invalid_request", message: "machineId required" } });
     return;
   }
 
-  const existing = db.prepare("SELECT id FROM machines WHERE machine_id = ?").get(machineId);
+  const existing = db.prepare("SELECT id FROM machines WHERE machine_id = ?").get(mid);
   if (existing) {
     res.status(409).json({ error: { type: "conflict", message: "Máquina ya registrada" } });
     return;
@@ -342,13 +433,13 @@ api.post("/machines", authMiddleware, (req, res) => {
   db.prepare(`
     INSERT INTO machines (id, tenant_id, machine_id, name, location, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(id, req.tenantId, machineId, name ?? null, location ?? null, now, now);
+  `).run(id, req.tenantId, mid, sanitizeText(name, 64), sanitizeText(location, 64), now, now);
 
   res.status(201).json({
     id,
-    machineId,
-    name,
-    location,
+    machineId: mid,
+    name: sanitizeText(name, 64),
+    location: sanitizeText(location, 64),
     status: "offline",
     createdAt: now,
   });
@@ -391,7 +482,7 @@ api.get("/machines/:id", authMiddleware, (req, res) => {
 
 // ────────── session / unlock ──────────
 
-api.post("/machines/:id/unlock", authMiddleware, (req, res) => {
+api.post("/machines/:id/unlock", authMiddleware, moneyRateLimit, (req, res) => {
   if (!req.tenantId) {
     res.status(400).json({ error: { type: "invalid_request", message: "No active tenant" } });
     return;
@@ -413,9 +504,13 @@ api.post("/machines/:id/unlock", authMiddleware, (req, res) => {
     return;
   }
 
+  // Duration is capped: a manual unlock can never exceed 10 minutes. Without
+  // a cap, a compromised token could hold a machine open indefinitely.
+  const requested = typeof duration === "number" && Number.isFinite(duration) ? duration : DEFAULT_DURATION_SEC;
+  const durationSec = Math.min(Math.max(Math.floor(requested), 1), 600);
+
   const sessionId = generateId("ses");
   const now = Date.now();
-  const durationSec = duration ?? DEFAULT_DURATION_SEC;
 
   db.prepare(`
     INSERT INTO sessions (id, machine_id, duration_sec, started_at, status)

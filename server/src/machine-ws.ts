@@ -2,6 +2,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import type { Server } from "node:http";
 import { db } from "./db.js";
 import { verifyApiKey } from "./crypto.js";
+import { WsRegisterThrottle } from "./ratelimit.js";
 
 interface MachineMessage {
   type: "register" | "status" | "pong";
@@ -32,14 +33,24 @@ export function attachWs(httpServer: Server): WebSocketServer {
 
   wss.on("connection", (ws) => {
     let machineId: string | null = null;
+    const registerThrottle = new WsRegisterThrottle();
     alive.add(ws);
 
     ws.on("message", (raw) => {
       alive.add(ws);
 
+      // Bound frame size: a hostile or broken client can send megabyte
+      // payloads and JSON.parse burns CPU on every one. 4KB is generous
+      // for a protocol whose biggest frame is ~200 bytes.
+      const rawStr = raw.toString();
+      if (rawStr.length > 4096) {
+        ws.send(JSON.stringify({ type: "error", message: "Frame too large" }));
+        return;
+      }
+
       let msg: MachineMessage;
       try {
-        msg = JSON.parse(raw.toString());
+        msg = JSON.parse(rawStr);
       } catch {
         ws.send(JSON.stringify({ type: "error", message: "Invalid JSON" }));
         return;
@@ -47,6 +58,15 @@ export function attachWs(httpServer: Server): WebSocketServer {
 
       switch (msg.type) {
         case "register": {
+          // Throttle register attempts per socket. A client that can't
+          // register in 5 tries over 10s is misconfigured or hostile —
+          // cut it before it can brute-force apiKeys.
+          if (!registerThrottle.allow()) {
+            console.warn(`[ws] register throttle exceeded — terminating ${msg.machineId ?? "unknown"}`);
+            try { ws.terminate(); } catch {}
+            return;
+          }
+
           if (!msg.machineId || !msg.tenantId || !msg.apiKey) {
             reject(ws, msg.machineId, "machineId, tenantId, and apiKey required");
             return;
@@ -96,6 +116,19 @@ export function attachWs(httpServer: Server): WebSocketServer {
 
           const previous = machines.get(msg.machineId);
           if (previous && previous !== ws) {
+            // Socket-replacement guard: only the legitimate machine should
+            // ever reconnect. If the old socket is still OPEN and answering
+            // pings, a replacement attempt is likely an attacker holding a
+            // leaked apiKey trying to hijack the unlock channel. Refuse it
+            // and alert — the real machine keeps its session.
+            if (previous.readyState === WebSocket.OPEN && alive.has(previous)) {
+              console.error(
+                `[ws] HIJACK ATTEMPT on ${msg.machineId}: live socket exists, ` +
+                `replacement refused. Rotate this operator's apiKey.`,
+              );
+              reject(ws, msg.machineId, "Machine already connected");
+              return;
+            }
             console.log(`[ws] Replacing stale socket for ${msg.machineId}`);
             try {
               previous.terminate();

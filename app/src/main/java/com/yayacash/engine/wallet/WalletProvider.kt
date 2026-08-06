@@ -1,5 +1,6 @@
 package com.yayacash.engine.wallet
 
+import com.yayacash.engine.data.model.ChannelConfidence
 import com.yayacash.engine.data.model.Currency
 import com.yayacash.engine.data.model.WalletType
 
@@ -11,6 +12,8 @@ interface WalletProvider {
 
     val dedupHashWindowMs: Long get() = 60_000L
     val dedupSenderAmountWindowMs: Long get() = 120_000L
+
+    val confidence: ChannelConfidence get() = ChannelConfidence.HIGH
 
     fun parseNotification(text: String): ParsedNotification?
     fun generatePaymentLink(amountSmallestUnit: Long, recipientId: String): String?

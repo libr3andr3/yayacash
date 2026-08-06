@@ -10,6 +10,7 @@ import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
+import com.yayacash.engine.BuildConfig
 import com.yayacash.engine.R
 import com.yayacash.engine.engine.IntentExpirationManager
 import com.yayacash.engine.server.EmbeddedServer
@@ -91,6 +92,9 @@ class YayaCashForegroundService : Hilt_YayaCashForegroundService() {
         private const val TAG = "YayaCashService"
         const val CHANNEL_ID = "yayacash_service"
         const val NOTIFICATION_ID = 1
-        const val SERVER_PORT = 8080
+
+        // Per flavor, because Yaya.Cash and Yaya are meant to coexist on one
+        // handset — two servers on 8080 means the second one to boot never binds.
+        val SERVER_PORT = BuildConfig.SERVER_PORT
     }
 }

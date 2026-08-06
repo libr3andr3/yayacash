@@ -9,7 +9,13 @@ import com.yayacash.engine.server.dto.errorResponse
 import com.yayacash.engine.data.local.db.WalletNotificationDao
 import com.yayacash.engine.engine.PaymentMatchingEngine
 import com.yayacash.engine.data.datastore.SettingsRepository
+import com.yayacash.engine.hooks.AutoHookManager
+import com.yayacash.engine.Features
+import com.yayacash.engine.messaging.ConversationStore
+import com.yayacash.engine.messaging.NotificationReplyManager
 import com.yayacash.engine.server.routes.healthRoutes
+import com.yayacash.engine.server.routes.hookRoutes
+import com.yayacash.engine.server.routes.messageRoutes
 import com.yayacash.engine.server.routes.paymentIntentRoutes
 import com.yayacash.engine.server.routes.settingsRoutes
 import com.yayacash.engine.server.routes.testRoutes
@@ -54,6 +60,9 @@ class EmbeddedServer @Inject constructor(
     private val idGenerator: IdGenerator,
     private val settings: SettingsRepository,
     private val yayaCashClient: YayaCashClient,
+    private val hookManager: AutoHookManager,
+    private val conversationStore: ConversationStore,
+    private val replyManager: NotificationReplyManager,
 ) {
     private var server: KtorEmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
     private var startTime: Long = 0
@@ -65,16 +74,13 @@ class EmbeddedServer @Inject constructor(
         this.port = port
         this.startTime = System.currentTimeMillis()
 
-        val apiKeyAuthRef = apiKeyAuth
-        val rateLimiterRef = rateLimiter
-
         val ApiKeyAuthPlugin = createRouteScopedPlugin("ApiKeyAuth") {
             onCall { call ->
                 val bearer = call.request.header("Authorization")?.removePrefix("Bearer ")
-                if (bearer == null || !apiKeyAuthRef.validate(bearer)) {
+                if (bearer == null || !apiKeyAuth.validate(bearer)) {
                     call.respond(HttpStatusCode.Unauthorized, errorResponse("Invalid API key", "authentication_error"))
                 }
-                if (bearer != null && !rateLimiterRef.allowRequest(bearer)) {
+                if (bearer != null && !rateLimiter.allowRequest(bearer)) {
                     call.respond(HttpStatusCode.TooManyRequests, errorResponse("Rate limit exceeded", "rate_limit_error"))
                 }
             }
@@ -82,31 +88,20 @@ class EmbeddedServer @Inject constructor(
 
         server = embeddedServer(CIO, port = port, host = "0.0.0.0") {
             install(ContentNegotiation) {
-                json(Json {
-                    ignoreUnknownKeys = true
-                    encodeDefaults = true
-                })
+                json(Json { ignoreUnknownKeys = true; encodeDefaults = true })
             }
             install(StatusPages) {
                 exception<Throwable> { call, cause ->
-                    call.respond(
-                        HttpStatusCode.InternalServerError,
-                        errorResponse(cause.message ?: "Internal server error", "api_error")
-                    )
+                    call.respond(HttpStatusCode.InternalServerError, errorResponse(cause.message ?: "Internal server error", "api_error"))
                 }
             }
             install(CORS) {
                 anyHost()
-                allowMethod(HttpMethod.Get)
-                allowMethod(HttpMethod.Post)
-                allowMethod(HttpMethod.Delete)
-                allowHeader(HttpHeaders.Authorization)
-                allowHeader(HttpHeaders.ContentType)
+                allowMethod(HttpMethod.Get); allowMethod(HttpMethod.Post); allowMethod(HttpMethod.Delete)
+                allowHeader(HttpHeaders.Authorization); allowHeader(HttpHeaders.ContentType)
             }
-
             routing {
                 healthRoutes(walletRegistry, this@EmbeddedServer.port, startTime, apiKeyDao, idGenerator)
-
                 route("/v1") {
                     install(ApiKeyAuthPlugin)
                     paymentIntentRoutes(intentRepo, walletRegistry, webhookDispatcher, idGenerator)
@@ -114,16 +109,14 @@ class EmbeddedServer @Inject constructor(
                     walletRoutes(walletRegistry, packageManager)
                     testRoutes(notificationDao, matchingEngine)
                     settingsRoutes(settings, yayaCashClient)
+                    hookRoutes(hookManager)
+                    if (Features.MESSAGING) messageRoutes(conversationStore, replyManager)
                 }
             }
         }.start(wait = false)
     }
 
-    fun stop() {
-        server?.stop(1000, 5000)
-        server = null
-    }
-
+    fun stop() { server?.stop(1000, 5000); server = null }
     fun isRunning(): Boolean = server != null
     fun getPort(): Int = port
 }

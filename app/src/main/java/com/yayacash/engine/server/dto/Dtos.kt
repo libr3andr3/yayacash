@@ -139,3 +139,44 @@ data class WebhookEvent(
     val createdAt: Long,
     val data: PaymentIntentResponse
 )
+
+
+@Serializable
+data class CreateHookRequest(
+    val hook_type: String,
+    val package_name: String? = null,
+    val text_pattern: String? = null,
+    val action: String,
+    val expires_in_minutes: Int? = null,
+    val report_url: String? = null,
+    val error_report_url: String? = null,
+    val metadata: String? = null,
+)
+
+@Serializable
+data class HookResponse(
+    val id: String,
+    val hook_type: String,
+    val package_name: String?,
+    val text_pattern: String?,
+    val action: String,
+    val status: String,
+    val expires_at: Long,
+    val executed_at: Long?,
+    val error_message: String?,
+    val retry_count: Int,
+    val max_retries: Int,
+    val created_at: Long,
+    val metadata: String?,
+) {
+    companion object {
+        fun from(hook: com.yayacash.engine.hooks.AutoHookEntity) = HookResponse(
+            id = hook.id, hook_type = hook.hookType, package_name = hook.packageName,
+            text_pattern = hook.textPattern, action = hook.action, status = hook.status,
+            expires_at = hook.expiresAt, executed_at = hook.executedAt,
+            error_message = hook.errorMessage, retry_count = hook.retryCount,
+            max_retries = hook.maxRetries, created_at = hook.createdAt,
+            metadata = hook.metadata,
+        )
+    }
+}

@@ -24,3 +24,4 @@ server/data/
 keystore.properties
 *.jks
 *.keystore
+build-logs/

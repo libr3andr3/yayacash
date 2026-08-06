@@ -118,6 +118,25 @@ fun SettingsScreen(
                 Spacer(Modifier.height(8.dp))
             }
 
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("YayaCash v${com.yayacash.engine.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Canal oficial de actualizaciones: https://yaya.cash/updates",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.Gray
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = {
+                            com.yayacash.engine.updates.UpdateCheckWorker.scheduleOnce(context)
+                        }) {
+                            Text("Buscar actualizaciones")
+                        }
+                    }
+                }
+            }
+
             newKey?.let { key ->
                 item {
                     Card(Modifier.fillMaxWidth()) {

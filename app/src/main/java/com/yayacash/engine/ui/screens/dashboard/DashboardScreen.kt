@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
@@ -26,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import com.yayacash.engine.Features
 import com.yayacash.engine.R
 import com.yayacash.engine.ui.labelRes
 import androidx.compose.runtime.collectAsState
@@ -42,6 +45,8 @@ import com.yayacash.engine.data.model.PaymentIntentStatus
 fun DashboardScreen(
     onNavigateToLogs: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onNavigateToWhatsApp: () -> Unit,
+    onNavigateToCapabilities: () -> Unit,
     viewModel: DashboardViewModel = hiltViewModel()
 ) {
     val intentCount by viewModel.todayIntentCount.collectAsState(initial = 0)
@@ -103,6 +108,45 @@ fun DashboardScreen(
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
+                    }
+                }
+            }
+
+            // Yaya.Cash is a payment terminal; chat linking belongs to the agent.
+            if (Features.MESSAGING) item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onNavigateToWhatsApp,
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFFE8F5E9)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Chat,
+                            contentDescription = null,
+                            tint = Color(0xFF25D366),
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "WhatsApp",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                "Conecta tu número y atiende pedidos con el agente",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.Gray
+                            )
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null
+                        )
                     }
                 }
             }
