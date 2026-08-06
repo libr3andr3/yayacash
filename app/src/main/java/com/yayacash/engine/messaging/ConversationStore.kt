@@ -84,9 +84,18 @@ class ConversationStore @Inject constructor() {
     fun resolve(id: String): Pair<StatusBarNotification, NotificationSnapshot>? =
         live[id]?.let { it.sbn to it.snapshot }
 
-    fun recentMessages(limit: Int): List<LoggedMessage> = synchronized(historyLock) {
-        history.takeLast(limit.coerceAtMost(history.size)).asReversed()
-    }
+    /**
+     * Newest first. `since` is a message timestamp, so a caller that polls can
+     * pass back the newest one it has already handled and never see it twice.
+     */
+    fun recentMessages(limit: Int, since: Long = 0L): List<LoggedMessage> =
+        synchronized(historyLock) {
+            history.asReversed()
+                .asSequence()
+                .filter { it.message.timestamp > since }
+                .take(limit)
+                .toList()
+        }
 
     /**
      * Messaging apps repost the whole thread on every new message, so the same

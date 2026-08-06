@@ -39,11 +39,18 @@ fun Route.messageRoutes(
         call.respond(store.list(messagingOnly, includeSummaries))
     }
 
-    /** What has come in lately, including chats already dismissed. */
+    /**
+     * What has come in lately, including chats already dismissed. Poll with
+     * `?since=<timestamp of the newest message you handled>` to get only what is
+     * new; filter `fromMe` if you do not want to see your own replies echoed
+     * back, which WhatsApp does on every send.
+     */
     get("/messages/recent") {
-        val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, 200) ?: 50
+        val params = call.request.queryParameters
+        val limit = params["limit"]?.toIntOrNull()?.coerceIn(1, 200) ?: 50
+        val since = params["since"]?.toLongOrNull() ?: 0L
         call.respond(
-            store.recentMessages(limit).map {
+            store.recentMessages(limit, since).map {
                 LoggedMessageResponse(it.conversationId, it.app, it.title, it.message)
             }
         )

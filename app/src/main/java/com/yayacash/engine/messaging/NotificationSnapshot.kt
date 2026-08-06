@@ -83,13 +83,21 @@ object NotificationParser {
 
     /**
      * MessagingStyle history. Each entry is a Bundle with `text`, `time` and a
-     * sender that is null for our own messages — that null is how the platform
-     * marks "sent by the user", so it is what [ChatMessage.fromMe] keys off.
+     * sender.
+     *
+     * Identifying our own messages matters more than it looks: an agent that
+     * mistakes its own reply for an incoming message will answer itself, and
+     * WhatsApp echoes every reply straight back into the thread. A null sender
+     * is the documented marker, but WhatsApp does not use it — it names the
+     * sender "You" and declares that name in `EXTRA_SELF_DISPLAY_NAME`. Check
+     * both, plus the Person the style was built with.
      */
     @Suppress("DEPRECATION")
     private fun extractMessages(extras: Bundle?): List<ChatMessage> {
         if (extras == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return emptyList()
         val raw = extras.getParcelableArray(Notification.EXTRA_MESSAGES) ?: return emptyList()
+
+        val selfNames = selfNames(extras)
 
         return raw.filterIsInstance<Bundle>().mapNotNull { message ->
             val text = message.getCharSequence("text")?.toString() ?: return@mapNotNull null
@@ -98,8 +106,21 @@ object NotificationParser {
                 sender = sender,
                 text = text,
                 timestamp = message.getLong("time"),
-                fromMe = sender == null,
+                fromMe = sender == null || selfNames.any { it.equals(sender, ignoreCase = true) },
             )
+        }
+    }
+
+    /** Every name this notification uses for the phone's own user. */
+    @Suppress("DEPRECATION")
+    private fun selfNames(extras: Bundle): List<String> = buildList {
+        extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME)
+            ?.toString()?.takeIf { it.isNotBlank() }?.let { add(it) }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val user = extras.getParcelable(Notification.EXTRA_MESSAGING_STYLE_USER)
+                    as? android.app.Person
+            user?.name?.toString()?.takeIf { it.isNotBlank() }?.let { add(it) }
         }
     }
 
