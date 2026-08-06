@@ -28,8 +28,8 @@ android {
         // cannot complete setup without hidden-component intents.
         minSdk = 23
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.4.0"
+        versionCode = 12
+        versionName = "1.5.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

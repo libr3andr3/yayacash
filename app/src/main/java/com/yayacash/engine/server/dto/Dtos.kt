@@ -140,6 +140,29 @@ data class WebhookEvent(
     val data: PaymentIntentResponse
 )
 
+/** A wallet payment that matched no intent. */
+@Serializable
+data class WalletPaymentResponse(
+    val `object`: String = "wallet_payment",
+    val notificationId: Long,
+    val amount: Long,
+    val currency: String,
+    val wallet: String,
+    val senderName: String? = null,
+    val matched: Boolean = false,
+    val reason: String,
+    val receivedAt: Long,
+)
+
+@Serializable
+data class WalletPaymentEvent(
+    val id: String,
+    val `object`: String = "event",
+    val type: String,
+    val createdAt: Long,
+    val data: WalletPaymentResponse
+)
+
 
 @Serializable
 data class CreateHookRequest(

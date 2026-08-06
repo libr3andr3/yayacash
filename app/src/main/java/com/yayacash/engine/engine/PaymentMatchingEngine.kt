@@ -5,6 +5,7 @@ import com.yayacash.engine.data.datastore.SettingsRepository
 import com.yayacash.engine.data.local.db.PaymentIntentDao
 import com.yayacash.engine.data.local.db.WalletNotificationDao
 import com.yayacash.engine.data.model.Currency
+import com.yayacash.engine.server.dto.WalletPaymentResponse
 import com.yayacash.engine.data.model.PaymentIntentStatus
 import com.yayacash.engine.data.model.WalletType
 import com.yayacash.engine.data.model.WebhookEventType
@@ -140,12 +141,65 @@ class PaymentMatchingEngine @Inject constructor(
                 )
             }
             0 -> {
-                Log.d(TAG, "No matching intent for $walletType amount=$amountSmallestUnit")
+                // The normal case in the field: the machine carries a static
+                // printed QR, so nothing created an intent for this customer.
+                // The money is still real and the machine still has to open.
+                Log.i(TAG, "Unmatched payment (no intent): $walletType amount=$amountSmallestUnit — forwarding anyway")
+                announceUnmatched(
+                    notificationId, walletType, amountSmallestUnit, currency,
+                    reason = "no_intent"
+                )
             }
             else -> {
-                Log.w(TAG, "Ambiguous: ${candidates.size} intents match $walletType amount=$amountSmallestUnit")
+                // Two intents for the same amount. We cannot say which one this
+                // pays, so we confirm neither — but we must not swallow it.
+                Log.w(TAG, "Ambiguous: ${candidates.size} intents match $walletType amount=$amountSmallestUnit — forwarding unmatched")
+                announceUnmatched(
+                    notificationId, walletType, amountSmallestUnit, currency,
+                    reason = "ambiguous_intents"
+                )
             }
         }
+    }
+
+    /**
+     * Tell the world about a payment no intent claimed: webhook out, and forward
+     * to yaya.cash so it can unlock a machine. Same money, same urgency — the
+     * only thing missing is a local intent to mark succeeded.
+     */
+    private suspend fun announceUnmatched(
+        notificationId: Long,
+        walletType: WalletType,
+        amountSmallestUnit: Long,
+        currency: Currency,
+        reason: String,
+    ) {
+        val notif = notificationDao.getById(notificationId)
+
+        try {
+            webhookDispatcher.dispatchWalletPayment(
+                WalletPaymentResponse(
+                    notificationId = notificationId,
+                    amount = amountSmallestUnit,
+                    currency = currency.code,
+                    wallet = walletType.name,
+                    senderName = notif?.senderName,
+                    reason = reason,
+                    receivedAt = System.currentTimeMillis(),
+                )
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to dispatch payment.received webhook", e)
+        }
+
+        forwardToYayaCash(
+            amount = amountSmallestUnit,
+            currency = currency,
+            wallet = walletType,
+            senderName = notif?.senderName,
+            description = null,
+            clientReferenceId = null,
+        )
     }
 
     private fun forwardToYayaCash(

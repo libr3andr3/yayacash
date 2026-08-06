@@ -11,4 +11,5 @@ package com.yayacash.engine
 object Features {
     const val MESSAGING = false
     const val MESH = false
+    const val SMS = false
 }

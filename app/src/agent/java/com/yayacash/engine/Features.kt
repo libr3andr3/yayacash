@@ -4,4 +4,5 @@ package com.yayacash.engine
 object Features {
     const val MESSAGING = true
     const val MESH = true
+    const val SMS = true
 }

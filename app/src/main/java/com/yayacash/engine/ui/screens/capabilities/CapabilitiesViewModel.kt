@@ -1,9 +1,11 @@
 package com.yayacash.engine.ui.screens.capabilities
 
+import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.PowerManager
+import com.yayacash.engine.Features
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,12 +52,17 @@ class CapabilitiesViewModel @Inject constructor() : ViewModel() {
                     .isIgnoringBatteryOptimizations(context.packageName)),
             cap("install", "Instalar actualizaciones", "Canal oficial OTA.",
                 pm.canRequestPackageInstalls()),
-        )
+        ) + if (Features.SMS) listOf(
+            cap("sms_send", "Enviar SMS", "El agente inicia conversaciones, no solo responde.",
+                checkPerm(context, Manifest.permission.SEND_SMS), Manifest.permission.SEND_SMS),
+            cap("sms_read", "Leer SMS", "Historial real de mensajes, no solo notificaciones.",
+                checkPerm(context, Manifest.permission.READ_SMS), Manifest.permission.READ_SMS),
+        ) else emptyList()
         _state.update { it.copy(items = items, vpnPrepared = VpnService.prepare(context) == null) }
     }
 
-    private fun cap(id: String, t: String, d: String, g: Boolean) =
-        CapabilityItem(id, t, d, g)
+    private fun cap(id: String, t: String, d: String, g: Boolean, perm: String? = null) =
+        CapabilityItem(id, t, d, g, perm)
 
     private fun checkPerm(ctx: Context, perm: String) =
         ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED

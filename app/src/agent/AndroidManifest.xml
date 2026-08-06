@@ -11,6 +11,11 @@
     <uses-permission android:name="android.permission.BIND_VPN_SERVICE"
         tools:ignore="ProtectedPermissions" />
 
+    <!-- SMS: the one channel where the agent can start a conversation rather
+         than only answer one. Yaya.Cash never asks for these. -->
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+
     <application>
         <!-- The phone joins the yaya mesh as a VPN peer -->
         <service

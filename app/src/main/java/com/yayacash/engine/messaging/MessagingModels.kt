@@ -41,6 +41,23 @@ data class ConversationDetail(
 )
 
 @Serializable
+data class SmsMessage(
+    val id: Long,
+    val address: String?,
+    val text: String,
+    val timestamp: Long,
+    val fromMe: Boolean,
+)
+
+@Serializable
+data class SmsSendResult(
+    val ok: Boolean,
+    val to: String? = null,
+    val parts: Int = 0,
+    val error: String? = null,
+)
+
+@Serializable
 data class ReplyResult(
     val ok: Boolean,
     val id: String,
