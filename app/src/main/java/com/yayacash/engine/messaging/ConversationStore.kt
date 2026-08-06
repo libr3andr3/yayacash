@@ -85,14 +85,21 @@ class ConversationStore @Inject constructor() {
         live[id]?.let { it.sbn to it.snapshot }
 
     /**
-     * Newest first. `since` is a message timestamp, so a caller that polls can
-     * pass back the newest one it has already handled and never see it twice.
+     * Newest first, **by message timestamp** — not by the order we happened to
+     * see them. Those differ: on connect we reseed from the whole shade, which
+     * the platform hands back in no particular order. A caller polling with
+     * `since` needs the max timestamp it saw to actually mean "the newest", so
+     * the sort has to be on the same field the filter uses.
+     *
+     * Caveat that cannot be designed away: a notification seeded after a restart
+     * can carry a timestamp older than the caller's cursor, and will be skipped.
+     * Re-poll with `since=0` after a gap if you need to catch up.
      */
     fun recentMessages(limit: Int, since: Long = 0L): List<LoggedMessage> =
         synchronized(historyLock) {
-            history.asReversed()
-                .asSequence()
+            history.asSequence()
                 .filter { it.message.timestamp > since }
+                .sortedByDescending { it.message.timestamp }
                 .take(limit)
                 .toList()
         }
