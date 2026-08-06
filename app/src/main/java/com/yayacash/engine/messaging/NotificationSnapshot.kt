@@ -117,9 +117,10 @@ object NotificationParser {
         extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME)
             ?.toString()?.takeIf { it.isNotBlank() }?.let { add(it) }
 
+        // The key is public in the wire format but @hide in the SDK, so it has to
+        // be named literally. Confirmed against a live WhatsApp notification.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val user = extras.getParcelable(Notification.EXTRA_MESSAGING_STYLE_USER)
-                    as? android.app.Person
+            val user = extras.getParcelable("android.messagingStyleUser") as? android.app.Person
             user?.name?.toString()?.takeIf { it.isNotBlank() }?.let { add(it) }
         }
     }
