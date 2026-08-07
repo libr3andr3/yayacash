@@ -106,10 +106,17 @@ class CapabilitiesViewModel @Inject constructor() : ViewModel() {
     private fun checkPerm(ctx: Context, perm: String) =
         ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
 
+    /**
+     * Both products share the namespace `com.yayacash.engine`, so the agent's
+     * entry contains Yaya.Cash's package name verbatim. A substring test makes
+     * each app read the other's grant as its own. Parse the component instead.
+     */
     private fun isListenerEnabled(ctx: Context): Boolean {
         val flat = android.provider.Settings.Secure.getString(
             ctx.contentResolver, "enabled_notification_listeners"
         ) ?: return false
-        return flat.contains(ctx.packageName)
+        return flat.split(':').any { entry ->
+            android.content.ComponentName.unflattenFromString(entry)?.packageName == ctx.packageName
+        }
     }
 }

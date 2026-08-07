@@ -273,10 +273,21 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
     }
 }
 
-/** Whether this app holds notification-listener access right now. */
+/**
+ * Whether *this* app holds notification-listener access right now.
+ *
+ * Not a substring test on the setting. Both products share the namespace
+ * `com.yayacash.engine`, so the agent's entry reads
+ * `tech.yaya.agent/com.yayacash.engine.notification.UniversalNotificationListener`
+ * — which contains Yaya.Cash's package name. A `contains` check makes each app
+ * see the other's grant as its own and report itself healthy while capturing
+ * nothing. Compare the parsed package of each component instead.
+ */
 private fun isListenerEnabled(context: android.content.Context): Boolean {
     val flat = Settings.Secure.getString(
         context.contentResolver, "enabled_notification_listeners"
     ) ?: return false
-    return flat.contains(context.packageName)
+    return flat.split(':').any { entry ->
+        android.content.ComponentName.unflattenFromString(entry)?.packageName == context.packageName
+    }
 }
