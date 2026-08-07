@@ -32,7 +32,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.yayacash.engine.R
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -170,20 +174,97 @@ private fun dangerousUngranted(context: Context): List<String> {
     }
 }
 
+/**
+ * The permission the whole product rests on: reading other apps' notifications.
+ *
+ * It cannot be granted by a dialog, only on a Settings screen, so the most this
+ * can do is state plainly what it needs and land the merchant on the right toggle
+ * — from API 30 that means deep-linking to our own entry instead of a list of
+ * every app on the phone, where ours has to be hunted for.
+ *
+ * The granted state is live, re-read whenever the screen resumes, so coming back
+ * from Settings shows the result instead of asking the user to confirm it.
+ */
 @Composable
 private fun NotificationAccessStep(context: Context, viewModel: SetupViewModel) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var granted by remember { mutableStateOf(hasNotificationAccess(context)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) granted = hasNotificationAccess(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     Text(stringResource(R.string.setup_notif_title), style = MaterialTheme.typography.titleMedium)
     Spacer(Modifier.height(8.dp))
     Text(stringResource(R.string.setup_notif_body))
+    Spacer(Modifier.height(12.dp))
+
+    if (granted) {
+        Text("✓  Acceso concedido", color = Color(0xFF2E7D32),
+            style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = { viewModel.nextStep() }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.common_next))
+        }
+        return
+    }
+
+    Text(
+        "Sin este permiso la app no detecta ningún pago. Busca «Yaya» en la lista y actívalo.",
+        style = MaterialTheme.typography.bodySmall,
+        color = Color(0xFFC62828)
+    )
     Spacer(Modifier.height(16.dp))
-    Button(onClick = {
-        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-    }) {
+    Button(
+        onClick = { openNotificationAccessSettings(context) },
+        modifier = Modifier.fillMaxWidth()
+    ) {
         Text(stringResource(R.string.setup_notif_open))
     }
     Spacer(Modifier.height(8.dp))
+    // Skippable on purpose: a merchant stuck behind an OEM Settings screen we
+    // cannot open should not be locked out of the rest of setup. The dashboard
+    // keeps warning until it is granted.
     OutlinedButton(onClick = { viewModel.nextStep() }) {
-        Text(stringResource(R.string.setup_notif_done))
+        Text("Omitir por ahora")
+    }
+}
+
+private fun hasNotificationAccess(context: Context): Boolean {
+    val flat = Settings.Secure.getString(
+        context.contentResolver, "enabled_notification_listeners"
+    ) ?: return false
+    return flat.split(':').any { entry ->
+        android.content.ComponentName.unflattenFromString(entry)?.packageName == context.packageName
+    }
+}
+
+/** Deep-link to our own toggle where the platform allows it. */
+private fun openNotificationAccessSettings(context: Context) {
+    val component = android.content.ComponentName(
+        context, com.yayacash.engine.notification.UniversalNotificationListener::class.java
+    )
+    if (android.os.Build.VERSION.SDK_INT >= 30) {
+        val direct = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+            .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component.flattenToString())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(direct)
+            return
+        } catch (_: Exception) {
+            // Falls through to the list below on OEMs without the detail screen.
+        }
+    }
+    try {
+        context.startActivity(
+            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    } catch (e: Exception) {
+        android.util.Log.e("Setup", "No notification-access Settings screen", e)
     }
 }
 
