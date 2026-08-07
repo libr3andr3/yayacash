@@ -32,8 +32,14 @@ fun YayaCashNavGraph(
         startDestination = if (isSetupComplete) Screen.Dashboard.route else Screen.Onboarding.route
     ) {
         composable(Screen.Onboarding.route) {
+            // Onboarding collects the business; setup grants the permissions.
+            // These used to be one flow, and when onboarding was added in front
+            // it jumped straight to the dashboard, orphaning setup entirely — so
+            // a new merchant was never asked for notification-listener access and
+            // ended up with a payment terminal that could not read a single
+            // payment. Onboarding hands over to setup, which finishes the job.
             OnboardingScreen(onComplete = {
-                navController.navigate(Screen.Dashboard.route) {
+                navController.navigate(Screen.Setup.route) {
                     popUpTo(Screen.Onboarding.route) { inclusive = true }
                 }
             })
