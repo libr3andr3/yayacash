@@ -3,6 +3,10 @@ package com.yayacash.engine.ui.screens.setup
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
+import android.content.pm.PermissionInfo
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
@@ -43,7 +47,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 
-private const val TOTAL_STEPS = 5
+private const val TOTAL_STEPS = 6
 
 @Composable
 fun SetupScreen(
@@ -71,15 +75,100 @@ fun SetupScreen(
         Spacer(Modifier.height(32.dp))
 
         when (state.step) {
-            0 -> NotificationAccessStep(context, viewModel)
-            1 -> BatteryWhitelistStep(context, viewModel)
-            2 -> ApiKeyStep(context, state, viewModel)
-            3 -> YayaCashAuthStep(context, state, viewModel)
-            4 -> ReadyStep(viewModel)
+            0 -> RuntimePermissionsStep(context, viewModel)
+            1 -> NotificationAccessStep(context, viewModel)
+            2 -> BatteryWhitelistStep(context, viewModel)
+            3 -> ApiKeyStep(context, state, viewModel)
+            4 -> YayaCashAuthStep(context, state, viewModel)
+            5 -> ReadyStep(viewModel)
         }
     }
 }
 
+
+/**
+ * First run asks for everything at once.
+ *
+ * Which permissions those are is read from the manifest, so each product asks
+ * only for what it actually declares — Yaya.Cash never prompts for camera,
+ * microphone, location or SMS because it does not ship them. Filtering on
+ * "dangerous" leaves out the normal permissions the system grants silently, so
+ * the merchant sees one batch of dialogs and nothing they were not going to be
+ * asked anyway.
+ */
+@Composable
+private fun RuntimePermissionsStep(context: Context, viewModel: SetupViewModel) {
+    var pending by remember { mutableStateOf(dangerousUngranted(context)) }
+
+    val request = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        pending = dangerousUngranted(context)
+        if (pending.isEmpty()) viewModel.nextStep()
+    }
+
+    Text("Permisos de la app", style = MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(8.dp))
+
+    if (pending.isEmpty()) {
+        Text("Todos los permisos están concedidos.")
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = { viewModel.nextStep() }) { Text(stringResource(R.string.common_next)) }
+        return
+    }
+
+    Text(
+        "Yaya necesita estos permisos para funcionar. Android los pedirá uno por uno.",
+        style = MaterialTheme.typography.bodyMedium
+    )
+    Spacer(Modifier.height(8.dp))
+    for (permission in pending) {
+        Text("•  " + permissionLabel(permission), style = MaterialTheme.typography.bodySmall)
+    }
+    Spacer(Modifier.height(16.dp))
+    Button(onClick = { request.launch(pending.toTypedArray()) }) {
+        Text("Conceder permisos")
+    }
+    Spacer(Modifier.height(8.dp))
+    // Denying is allowed: the capabilities screen can grant them later, and the
+    // steps that follow cover what the app genuinely cannot start without.
+    OutlinedButton(onClick = { viewModel.nextStep() }) {
+        Text("Ahora no")
+    }
+}
+
+private fun permissionLabel(permission: String): String = when (permission) {
+    android.Manifest.permission.POST_NOTIFICATIONS -> "Mostrar notificaciones"
+    android.Manifest.permission.CAMERA -> "Cámara"
+    android.Manifest.permission.RECORD_AUDIO -> "Micrófono"
+    android.Manifest.permission.ACCESS_FINE_LOCATION -> "Ubicación precisa"
+    android.Manifest.permission.ACCESS_COARSE_LOCATION -> "Ubicación aproximada"
+    android.Manifest.permission.SEND_SMS -> "Enviar SMS"
+    android.Manifest.permission.READ_SMS -> "Leer SMS"
+    else -> permission.substringAfterLast('.')
+}
+
+/** Declared in this build's manifest, dangerous, and not yet granted. */
+private fun dangerousUngranted(context: Context): List<String> {
+    val pm = context.packageManager
+    val declared = try {
+        pm.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+            .requestedPermissions?.toList().orEmpty()
+    } catch (e: Exception) {
+        return emptyList()
+    }
+
+    return declared.filter { permission ->
+        if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            return@filter false
+        }
+        val info = try { pm.getPermissionInfo(permission, 0) } catch (e: Exception) { null }
+            ?: return@filter false
+        @Suppress("DEPRECATION")
+        val level = info.protectionLevel and PermissionInfo.PROTECTION_MASK_BASE
+        level == PermissionInfo.PROTECTION_DANGEROUS
+    }
+}
 
 @Composable
 private fun NotificationAccessStep(context: Context, viewModel: SetupViewModel) {
