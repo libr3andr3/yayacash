@@ -31,8 +31,18 @@ import androidx.compose.ui.res.stringResource
 import com.yayacash.engine.Features
 import com.yayacash.engine.R
 import com.yayacash.engine.ui.labelRes
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -56,6 +66,19 @@ fun DashboardScreen(
     val recentIntents by viewModel.recentIntents.collectAsState(initial = emptyList())
 
     val serverRunning = viewModel.embeddedServer.isRunning()
+
+    // Re-checked every time the screen is resumed, so returning from the Settings
+    // toggle updates it without a restart.
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var listenerEnabled by remember { mutableStateOf(isListenerEnabled(context)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) listenerEnabled = isListenerEnabled(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Scaffold(
         topBar = {
@@ -108,6 +131,36 @@ fun DashboardScreen(
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
+                    }
+                }
+            }
+
+            // Without listener access nothing is captured, and it fails silently:
+            // the server still says "running", the dashboard still shows zeros,
+            // and the merchant only finds out when a customer says they paid.
+            // Android can revoke it on update, and users switch it off by mistake.
+            if (!listenerEnabled) item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        context.startActivity(
+                            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    },
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE))
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(
+                            "⚠️  No se están leyendo las notificaciones",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color(0xFFC62828)
+                        )
+                        Text(
+                            "Sin este permiso no se detecta ningún pago de Yape o Plin. " +
+                                "Toca aquí para activarlo.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
             }
@@ -218,4 +271,12 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
             Text(label, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
         }
     }
+}
+
+/** Whether this app holds notification-listener access right now. */
+private fun isListenerEnabled(context: android.content.Context): Boolean {
+    val flat = Settings.Secure.getString(
+        context.contentResolver, "enabled_notification_listeners"
+    ) ?: return false
+    return flat.contains(context.packageName)
 }

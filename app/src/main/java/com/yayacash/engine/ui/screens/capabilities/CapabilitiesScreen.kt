@@ -60,13 +60,19 @@ fun CapabilitiesScreen(
                 Spacer(Modifier.height(12.dp))
             }
             items(state.items) { cap ->
-                // A permission the user can actually grant from here, instead of
-                // a red cross with nowhere to go.
-                val requestable = !cap.granted && cap.permission != null
+                // Every ungranted capability leads somewhere: a runtime permission
+                // opens the system dialog, special access opens its Settings page.
+                // Otherwise it is a red cross with nowhere to go, and a merchant
+                // whose listener got switched off has no way back.
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    onClick = { cap.permission?.let(requestPermission::launch) },
-                    enabled = requestable,
+                    onClick = {
+                        when {
+                            cap.permission != null -> requestPermission.launch(cap.permission)
+                            cap.settingsAction != null -> openSettings(context, cap)
+                        }
+                    },
+                    enabled = cap.actionable,
                 ) {
                     Row(
                         modifier = Modifier.padding(16.dp).fillMaxWidth(),
@@ -85,7 +91,10 @@ fun CapabilitiesScreen(
                         if (cap.granted) {
                             Text("✓", color = Color(0xFF4CAF50))
                         } else {
-                            Text("✗", color = Color(0xFFF44336))
+                            Text(
+                                if (cap.actionable) "Activar" else "✗",
+                                color = Color(0xFFF44336)
+                            )
                         }
                     }
                 }
@@ -109,6 +118,34 @@ fun CapabilitiesScreen(
                     }
                 }
             }
+        }
+    }
+}
+/**
+ * Special access cannot be granted by a dialog — it lives on a Settings screen.
+ * Some of those screens land on a global list unless the intent carries our
+ * package, so the merchant would have to find us in it themselves.
+ */
+private fun openSettings(context: android.content.Context, cap: CapabilityItem) {
+    val action = cap.settingsAction ?: return
+    val intent = android.content.Intent(action).apply {
+        if (cap.needsPackageUri) data = android.net.Uri.parse("package:${context.packageName}")
+        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+        context.startActivity(intent)
+    } catch (e: Exception) {
+        // Not every OEM ships every Settings screen. Fall back to the app's own
+        // details page, which always exists and holds the same switches.
+        try {
+            context.startActivity(
+                android.content.Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:${context.packageName}")
+                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {
+            android.util.Log.e("Capabilities", "No Settings screen for ${cap.id}", e)
         }
     }
 }
