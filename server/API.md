@@ -22,13 +22,32 @@ https://yaya.cash/api
 
 ## Authentication
 
-All endpoints except `/health`, `/auth/register`, and `/auth/login` require:
+All endpoints except `/health`, `/auth/register`, `/auth/login`, `/auth/web-login`,
+`/auth/web-logout` and `/auth/web-session` require:
 
 ```
 Authorization: Bearer ysk_...
 ```
 
-The API key is returned when you register or login. It is SHA-256 hashed at rest — if you lose it, login again to get a new one.
+The API key is returned by **`/auth/register`**. It is SHA-256 hashed at rest.
+
+> ### ⚠ Only a raw `ysk_` key authenticates
+>
+> `/auth/login` and `/auth/web-login` return a JWT in the `apiKey`/`token` field,
+> and **that JWT is not accepted by anything.** The auth layer only resolves a JWT
+> that carries a `phone` claim — the agente.ceo SSO path — and tokens this service
+> issues do not have one.
+>
+> Consequences, as deployed:
+>
+> - The web dashboard logs in and then fails every call (500 with the session
+>   cookie, 401 with the bearer token).
+> - A client that falls back from `register` to `login` — because the account
+>   already exists — receives a credential that 401s on enrollment and on every
+>   payment. It cannot recover without server-side intervention.
+>
+> **If you lose an API key, rotate it via `POST /account/rotate-key`. Do not rely
+> on logging in again.** See the warning block in `src/auth.ts`.
 
 ---
 
@@ -163,12 +182,18 @@ Called by the YayaPay Android app when a wallet payment is detected and matched.
 
 | Field | Required | Notes |
 |---|---|---|
-| `amount` | yes | Smallest currency unit (centimos for PEN) |
-| `currency` | yes | `PEN`, `COP`, `MXN`, `BRL`, `ARS`, `CLP` |
-| `wallet` | yes | `YAPE`, `PLIN`, `ZELLE` |
+| `amount` | yes | Smallest currency unit (céntimos for PEN). Must be truthy and > 0 — that is the whole check |
+| `currency` | yes | Stored as sent. In practice `PEN` or `USD` |
+| `wallet` | yes | Stored as sent. In practice `YAPE`, `PLIN` or `ZELLE` |
 | `senderName` | no | Name from the wallet notification |
-| `description` | no | Free-text |
-| `clientReferenceId` | no | Your reference |
+| `description` | no | **Accepted and discarded** — not stored, not returned |
+| `clientReferenceId` | no | **Accepted and discarded** — there is no idempotency on this route |
+
+> `currency` and `wallet` are **not** validated against an allowlist: any
+> non-empty string is stored verbatim. And because `clientReferenceId` is
+> ignored, a retried forward creates a **second payment row** rather than
+> returning the first. The Android client does not retry, which is the only
+> reason this has not caused duplicates.
 
 Response 201:
 
@@ -261,6 +286,80 @@ Response 201:
 
 ---
 
+## Service payments (agente.ceo bridge)
+
+A separate rail from `/payments`. `/payments` is a **customer paying a merchant**,
+and unlocks a machine. These three are a **merchant paying Yaya Tech** for a
+subscription, and unlock nothing — they exist so agente.ceo can open a charge
+here and be told when it is settled.
+
+The money lands on Yaya Tech's own phone, and a Yape notification carries only a
+sender name and an amount. Every merchant owes the same headline price, so the
+caller allocates a **unique centavo tag** per charge (4901, 4902, 4903 …) and
+matching is done on that exact amount. The decimals are load-bearing.
+
+### `POST /payments/service` (auth)
+
+```json
+{
+  "amount": 4901,
+  "currency": "PEN",
+  "method": "yape",
+  "reference": "sub-tenant-123-aug",
+  "meta": { "anything": "json" }
+}
+```
+
+`amount` must be a number > 0 and `reference` a string of at least 3 characters,
+or the response is **422**. Creates a payment with status `pending_service`.
+
+Response **201**: `{ "paymentId", "status": "pending_service", "reference", "amount" }`
+
+> The caller must have an enrolled tenant. Without one this returns **500**, not
+> a 4xx — there is no tenant guard on this route.
+
+### `POST /payments/notify` (auth)
+
+```json
+{ "amount": 4901, "senderName": "Ana Torres" }
+```
+
+Finds the **oldest** `pending_service` payment for the caller's tenant with that
+exact amount, flips it to `confirmed_service`, records the sender name, and fires
+an HMAC-signed webhook.
+
+- Matched: `{ "matched": true, "paymentId", "reference" }`
+- No match: `{ "matched": false }` (still **200**)
+
+The webhook goes to `$WEBHOOK_BASE/api/v1/payments/webhook` with an
+`x-yaya-signature` header holding `HMAC-SHA256(body, $WEBHOOK_HMAC_SECRET)`.
+If either env var is unset the webhook is silently skipped. Delivery is
+fire-and-forget: failures are logged, never retried.
+
+### `GET /payments/service/{reference}` (auth)
+
+Most recent payment for that reference, scoped to the caller's tenant. Returns
+`{ "status": "not_found" }` with a **200** when there is no match.
+
+---
+
+## Dashboard endpoints
+
+Used by `/dashboard`. These accept a session cookie or a bearer credential — but
+see the authentication warning: only a raw `ysk_` key actually works.
+
+| Endpoint | Returns |
+|---|---|
+| `GET /stats/revenue` | `today`, `week`, `month`, `total`, `count` — sums of `payments.amount` in smallest units |
+| `GET /stats/daily` | Up to 30 day-buckets: `day`, `total`, `count` |
+| `GET /account/me` | User, active tenants, machines |
+| `POST /account/rotate-key` | Issues a new `ysk_` key and invalidates the old one |
+| `POST /auth/web-login` | Sets a `yaya_session` cookie and returns a JWT |
+| `POST /auth/web-logout` | Clears the cookie |
+| `GET /auth/web-session` | `{ authenticated, userId, email }` |
+
+---
+
 ## Health
 
 ### `GET /health` (no auth)
@@ -270,6 +369,7 @@ Response 201:
   "status": "ok",
   "version": "0.1.0",
   "uptime": 12345.6,
+  "users": 5,
   "tenants": 5,
   "machines": 12,
   "machineWsConnections": 8
@@ -336,11 +436,24 @@ Keepalive — respond with `{"type": "pong"}`.
 {
   "type": "unlock",
   "sessionId": "ses_...",
-  "durationSec": 180
+  "durationSec": 180,
+  "amount": 2550,
+  "currency": "PEN",
+  "wallet": "YAPE",
+  "senderName": "Carlos Mendoza"
 }
 ```
 
 The machine should activate its relay for the given duration, then auto-lock.
+
+`sessionId` and `durationSec` are always present. The four payment fields are
+attached only when the unlock came from a payment — a manual
+`POST /machines/{id}/unlock` has no payer, so they are omitted rather than sent
+blank. `senderName` is truncated to 64 characters.
+
+The reference firmware in `esp32/machine.ino` reads `sessionId` and
+`durationSec` and ignores the rest; the payment fields are there for a machine
+with a display.
 
 #### Registered
 

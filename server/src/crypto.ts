@@ -19,6 +19,9 @@ export function hashApiKey(raw: string): string {
 }
 
 export function verifyApiKey(raw: string, hash: string): boolean {
+  // timingSafeEqual throws on a length mismatch, and `hash` can be absent or
+  // malformed for a row that was never issued a key — a throw here would 500
+  // the auth path instead of returning "no".
   if (typeof raw !== "string" || typeof hash !== "string") return false;
   const a = Buffer.from(hashApiKey(raw));
   const b = Buffer.from(hash);
@@ -39,6 +42,18 @@ export function verifyPassword(password: string, stored: string): boolean {
 }
 
 
+// ── JWT for web sessions ──
+
+/**
+ * This used to be `process.env.JWT_SECRET || randomBytes(32)`, and JWT_SECRET
+ * was never set in the deployment — so the secret changed on every restart and
+ * silently invalidated every dashboard session and operator token. Now that
+ * login hands back a long-lived JWT, that would log out every phone on each
+ * deploy, so the secret has to outlive the process.
+ *
+ * Precedence: explicit env (chmod-600 env file), else a secret persisted once
+ * into the data volume.
+ */
 function loadJwtSecret(): string {
   if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
 

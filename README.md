@@ -298,28 +298,50 @@ Telegram were never wallets at all — they scanned chat messages for somebody
 claiming to have paid. A payments terminal reads banking notifications and
 nothing else.
 
-## P2P transfers
-
-The backend exposes phone-to-phone transfers between registered users,
-with server-authoritative balances stored in SQLite (`wallets` + `transfers`
-tables, every transfer executed in a single atomic transaction):
-
-```
-POST /api/transfers            { toUserId, amount, currency }
-GET  /api/transfers/history    incoming + outgoing for the caller
-GET  /api/transfers/:txId      single transfer status
-```
-
 Adding a new wallet parser: implement `PaymentParser`
 (`app/.../wallet/PaymentParser.kt`) and register a provider in
-`WalletModule.kt`. `ParserUtil` holds the shared regex/amount helpers.
+`WalletModule.kt`.
+
+## `server/` is a mirror of production, not an improvement on it
+
+`server/src/` was rewritten on 2026-08-08 to be the TypeScript source of the
+JavaScript actually running in the `yaya-yayacash-1` container. It had drifted
+into a parallel branch — carrying rate limiting, an input-validation policy
+plane and a P2P transfers feature that production has **never had**, while
+missing the agente.ceo service-payment bridge, phone SSO and the brand routes
+that production **does** have. Building that tree and shipping it would have
+deleted live endpoints.
+
+So this directory now reproduces the deployed build, **including its defects**.
+Two you need to know about before touching anything:
+
+- **A JWT authenticates nothing.** `/auth/login` and `/auth/web-login` hand back
+  a token that no route accepts, because the auth layer only resolves JWTs
+  carrying a `phone` claim. The web dashboard is dead, and any client that falls
+  back from `register` to `login` is locked out. Full explanation in the warning
+  block in `src/auth.ts`.
+- **No rate limiting, no input allowlists, no payment idempotency.** These exist
+  in git history, not in production.
+
+The deleted work is recoverable — it is in the history of this file's parent
+commit. Do not resurrect it by merging; reintroduce a piece at a time, with a
+deploy behind each one.
+
+`about.html` and `public/` are referenced by `src/index.ts` and served in
+production but have never been committed here, so `/about` and the brand asset
+routes 404 on a fresh clone. `landing.html` here is an older, much shorter page
+than the deployed one.
 
 ## Testing
 
 ```bash
-cd server && npm run build && node test/e2e.mjs   # 19-check end-to-end suite
+cd server && npm run build && node test/e2e.mjs   # 18 checks + 1 known defect
 python3 server/test/diagnostic-steps.py           # staged API diagnostic
 ```
+
+The suite reports production defects as `KNOWN` rather than `FAIL`, so a real
+regression still turns the run red. Never convert a `KNOWN` into a passing test
+by asserting the broken behaviour — that turns a defect into a specification.
 
 ## License
 

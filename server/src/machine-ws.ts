@@ -2,7 +2,6 @@ import { WebSocketServer, WebSocket } from "ws";
 import type { Server } from "node:http";
 import { db } from "./db.js";
 import { verifyApiKey } from "./crypto.js";
-import { WsRegisterThrottle } from "./ratelimit.js";
 
 interface MachineMessage {
   type: "register" | "status" | "pong";
@@ -12,13 +11,37 @@ interface MachineMessage {
   state?: "idle" | "playing" | "error";
 }
 
+/** Payment context attached to an unlock, when the unlock came from a payment. */
+export interface UnlockMeta {
+  amount?: number;
+  currency?: string;
+  wallet?: string;
+  senderName?: string | null;
+}
+
+/**
+ * Machine registry. Keyed by machineId; the value is the ONE socket we consider
+ * live for that machine. Anything not in here cannot receive an unlock.
+ */
 const machines = new Map<string, WebSocket>();
 
+/** Sockets that have answered a ping since we last sent one. */
 const alive = new WeakSet<WebSocket>();
 
+/**
+ * Verifying the machine's apiKey against the owning operator's key is the
+ * correct behaviour, but it bricks any ESP32 that was flashed with a stale key.
+ * Default is warn-only so a field unit is never locked out by a deploy; set
+ * MACHINE_AUTH_STRICT=1 once every unit is flashed with a current key.
+ *
+ * It is NOT set in production, so a mismatched key logs a warning and registers
+ * anyway.
+ */
 const STRICT_MACHINE_AUTH = process.env.MACHINE_AUTH_STRICT === "1";
 
 function reject(ws: WebSocket, machineId: string | undefined, reason: string): void {
+  // Registration failures used to be silent — the socket stayed open and
+  // unregistered, which looks identical to "healthy" from the outside.
   console.warn(`[ws] register REJECTED machine=${machineId ?? "?"}: ${reason}`);
   ws.send(JSON.stringify({ type: "error", message: reason }));
 }
@@ -26,6 +49,7 @@ function reject(ws: WebSocket, machineId: string | undefined, reason: string): v
 export function attachWs(httpServer: Server): WebSocketServer {
   const wss = new WebSocketServer({ server: httpServer, path: "/ws/machine" });
 
+  // Nothing is connected at boot, so any 'online' row is a leftover lie.
   const cleared = db.prepare("UPDATE machines SET status = 'offline', updated_at = ? WHERE status != 'offline'").run(
     Date.now(),
   );
@@ -33,24 +57,15 @@ export function attachWs(httpServer: Server): WebSocketServer {
 
   wss.on("connection", (ws) => {
     let machineId: string | null = null;
-    const registerThrottle = new WsRegisterThrottle();
     alive.add(ws);
 
     ws.on("message", (raw) => {
+      // Any inbound frame proves the peer is still there.
       alive.add(ws);
-
-      // Bound frame size: a hostile or broken client can send megabyte
-      // payloads and JSON.parse burns CPU on every one. 4KB is generous
-      // for a protocol whose biggest frame is ~200 bytes.
-      const rawStr = raw.toString();
-      if (rawStr.length > 4096) {
-        ws.send(JSON.stringify({ type: "error", message: "Frame too large" }));
-        return;
-      }
 
       let msg: MachineMessage;
       try {
-        msg = JSON.parse(rawStr);
+        msg = JSON.parse(raw.toString());
       } catch {
         ws.send(JSON.stringify({ type: "error", message: "Invalid JSON" }));
         return;
@@ -58,20 +73,12 @@ export function attachWs(httpServer: Server): WebSocketServer {
 
       switch (msg.type) {
         case "register": {
-          // Throttle register attempts per socket. A client that can't
-          // register in 5 tries over 10s is misconfigured or hostile —
-          // cut it before it can brute-force apiKeys.
-          if (!registerThrottle.allow()) {
-            console.warn(`[ws] register throttle exceeded — terminating ${msg.machineId ?? "unknown"}`);
-            try { ws.terminate(); } catch {}
-            return;
-          }
-
           if (!msg.machineId || !msg.tenantId || !msg.apiKey) {
             reject(ws, msg.machineId, "machineId, tenantId, and apiKey required");
             return;
           }
 
+          // Resolve the machine and the operator who owns it, via the tenant.
           const machine = db
             .prepare(
               `SELECT m.id, m.tenant_id, t.active AS tenant_active, u.api_key_hash
@@ -89,6 +96,8 @@ export function attachWs(httpServer: Server): WebSocketServer {
             return;
           }
           if (!machine.tenant_active) {
+            // Should no longer happen: enroll now migrates machines instead of
+            // orphaning them. Kept as a loud guard rather than a silent drop.
             reject(ws, msg.machineId, "Machine belongs to an inactive tenant — re-enroll the operator device");
             return;
           }
@@ -114,25 +123,15 @@ export function attachWs(httpServer: Server): WebSocketServer {
             );
           }
 
+          // Evict a previous socket for this machine so two sockets never both
+          // believe they own it.
           const previous = machines.get(msg.machineId);
           if (previous && previous !== ws) {
-            // Socket-replacement guard: only the legitimate machine should
-            // ever reconnect. If the old socket is still OPEN and answering
-            // pings, a replacement attempt is likely an attacker holding a
-            // leaked apiKey trying to hijack the unlock channel. Refuse it
-            // and alert — the real machine keeps its session.
-            if (previous.readyState === WebSocket.OPEN && alive.has(previous)) {
-              console.error(
-                `[ws] HIJACK ATTEMPT on ${msg.machineId}: live socket exists, ` +
-                `replacement refused. Rotate this operator's apiKey.`,
-              );
-              reject(ws, msg.machineId, "Machine already connected");
-              return;
-            }
             console.log(`[ws] Replacing stale socket for ${msg.machineId}`);
             try {
               previous.terminate();
             } catch {
+              /* already gone */
             }
           }
 
@@ -165,11 +164,13 @@ export function attachWs(httpServer: Server): WebSocketServer {
             m.id,
           );
 
+          // The machine reporting it is done playing ends the session.
           if (state === "online") endActiveSessions(m.id, "completed");
           break;
         }
 
         case "pong": {
+          // keepalive — machine is still there
           if (machineId) {
             const m = db.prepare("SELECT id FROM machines WHERE machine_id = ?").get(machineId) as
               | { id: string }
@@ -188,11 +189,15 @@ export function attachWs(httpServer: Server): WebSocketServer {
         clearInterval(pingInterval);
         return;
       }
+      // No reply since the last ping: the peer is gone but the socket never
+      // saw a FIN (the normal ESP32 wifi-drop case). Kill it so the machine
+      // stops looking online and unlocks stop being routed into the void.
       if (!alive.has(ws)) {
         console.warn(`[ws] No pong from ${machineId ?? "unregistered client"} — terminating dead socket`);
         try {
           ws.terminate();
         } catch {
+          /* already gone */
         }
         clearInterval(pingInterval);
         return;
@@ -205,6 +210,8 @@ export function attachWs(httpServer: Server): WebSocketServer {
       clearInterval(pingInterval);
       if (!machineId) return;
 
+      // Only tear down state if THIS socket is still the live one. A late close
+      // from a replaced socket must not unregister the machine that took over.
       if (machines.get(machineId) !== ws) {
         console.log(`[ws] Stale socket for ${machineId} closed (a newer one is live)`);
         return;
@@ -226,6 +233,7 @@ export function attachWs(httpServer: Server): WebSocketServer {
   return wss;
 }
 
+/** Close out any session still marked active for a machine. */
 export function endActiveSessions(machineRowId: string, status: "completed" | "aborted" | "expired"): void {
   db.prepare("UPDATE sessions SET status = ?, ended_at = ? WHERE machine_id = ? AND status = 'active'").run(
     status,
@@ -234,18 +242,43 @@ export function endActiveSessions(machineRowId: string, status: "completed" | "a
   );
 }
 
-export function sendUnlock(machineId: string, sessionId: string, durationSec: number): boolean {
+/** True only if a live, registered socket actually accepted the frame. */
+export function sendUnlock(
+  machineId: string,
+  sessionId: string,
+  durationSec: number,
+  meta: UnlockMeta = {},
+): boolean {
   const ws = machines.get(machineId);
   if (!ws || ws.readyState !== WebSocket.OPEN) {
     console.warn(`[unlock] machine=${machineId} not connected — cannot deliver session ${sessionId}`);
     return false;
   }
 
-  ws.send(JSON.stringify({ type: "unlock", sessionId, durationSec }));
-  console.log(`[unlock] machine=${machineId} session=${sessionId} duration=${durationSec}s delivered`);
+  // The machine's only view of a sale is this frame. Without the payment
+  // metadata the display can say that something was bought but never what
+  // or by whom. Only keys with a real value are sent, so the firmware can
+  // treat "absent" as "manual unlock, no payer" instead of printing blanks.
+  //
+  // NOTE: server/esp32/machine.ino reads sessionId and durationSec only. These
+  // extra fields are sent and currently ignored by the firmware.
+  const payload: Record<string, unknown> = { type: "unlock", sessionId, durationSec };
+  if (typeof meta.amount === "number" && Number.isFinite(meta.amount)) payload.amount = meta.amount;
+  if (meta.currency) payload.currency = meta.currency;
+  if (meta.wallet) payload.wallet = meta.wallet;
+  if (meta.senderName) payload.senderName = String(meta.senderName).slice(0, 64);
+
+  ws.send(JSON.stringify(payload));
+  console.log(
+    `[unlock] machine=${machineId} session=${sessionId} duration=${durationSec}s` +
+      (payload.amount !== undefined ? ` amount=${payload.currency ?? ""}${payload.amount}` : "") +
+      (payload.senderName ? ` from="${payload.senderName}"` : "") +
+      " delivered",
+  );
   return true;
 }
 
+/** Is this machine currently registered and writable? */
 export function isMachineLive(machineId: string): boolean {
   const ws = machines.get(machineId);
   return !!ws && ws.readyState === WebSocket.OPEN;
