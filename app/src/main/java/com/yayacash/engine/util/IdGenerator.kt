@@ -21,4 +21,13 @@ class IdGenerator @Inject constructor() {
 
     fun apiKeySecret(): String = "sk_live_${generate(32)}"
     fun webhookSecret(): String = "whsec_${generate(32)}"
+
+    /**
+     * The password the phone registers itself with. Nobody ever types it, so it
+     * is long; the backend caps passwords at 128 characters.
+     */
+    fun devicePassword(): String = generate(40)
+
+    /** Fallback identity when the platform will not give us an ANDROID_ID. */
+    fun deviceSuffix(): String = generate(12)
 }

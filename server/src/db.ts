@@ -103,6 +103,26 @@ db.exec(`
     created_at              INTEGER NOT NULL
   );
 
+  -- What each enrolled phone can currently do. One row per tenant, overwritten
+  -- on every report: this is live state, not a log. The operational column is
+  -- the only thing that decides whether a terminal can take money at all — it
+  -- is false when notification access is missing, whatever else was granted.
+  CREATE TABLE IF NOT EXISTS device_capabilities (
+    tenant_id       TEXT PRIMARY KEY REFERENCES tenants(id),
+    device_id       TEXT,
+    device_name     TEXT,
+    app_version     TEXT,
+    version_code    INTEGER,
+    flavor          TEXT,
+    android_sdk     INTEGER,
+    operational     INTEGER NOT NULL DEFAULT 0,
+    permissions     TEXT NOT NULL,
+    missing         TEXT NOT NULL DEFAULT '',
+    reported_at     INTEGER NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_device_caps_operational ON device_capabilities(operational);
+
   -- Login throttle: sliding-window attempt counter per userId.
   CREATE TABLE IF NOT EXISTS login_attempts (
     user_id     TEXT PRIMARY KEY,

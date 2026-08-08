@@ -6,6 +6,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.util.Log
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -13,12 +14,14 @@ import androidx.core.app.ServiceCompat
 import com.yayacash.engine.BuildConfig
 import com.yayacash.engine.R
 import com.yayacash.engine.engine.IntentExpirationManager
+import com.yayacash.engine.provisioning.DeviceProvisioner
 import com.yayacash.engine.server.EmbeddedServer
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint(Service::class)
@@ -27,6 +30,7 @@ class YayaCashForegroundService : Hilt_YayaCashForegroundService() {
     @Inject lateinit var embeddedServer: EmbeddedServer
     @Inject lateinit var expirationManager: IntentExpirationManager
     @Inject lateinit var heartbeatManager: HeartbeatManager
+    @Inject lateinit var provisioner: DeviceProvisioner
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var wakeLock: PowerManager.WakeLock? = null
@@ -70,6 +74,16 @@ class YayaCashForegroundService : Hilt_YayaCashForegroundService() {
         embeddedServer.start(SERVER_PORT)
         expirationManager.start(serviceScope)
         heartbeatManager.start(serviceScope)
+
+        // Enroll and report on every start, not just during setup. This is the
+        // path that recovers a phone which was offline on first run, and it is
+        // how the backend learns that a permission was revoked after the fact —
+        // a reboot, an OEM cleanup, a merchant tidying up Settings.
+        serviceScope.launch {
+            provisioner.ensureProvisioned()
+                .onSuccess { Log.i(TAG, "Provisioned as tenant ${it.tenantId}") }
+                .onFailure { Log.w(TAG, "Not provisioned yet: ${it.message}") }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

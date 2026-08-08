@@ -2,168 +2,87 @@ package com.yayacash.engine.ui.screens.setup
 
 import android.content.Context
 import android.util.Log
-import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.yayacash.engine.R
 import com.yayacash.engine.data.datastore.SettingsRepository
-import com.yayacash.engine.data.local.db.ApiKeyDao
-import com.yayacash.engine.data.model.ApiKeyEntity
-import com.yayacash.engine.server.auth.ApiKeyAuth
-import com.yayacash.engine.util.IdGenerator
-import com.yayacash.engine.yayacash.YayaCashClient
+import com.yayacash.engine.provisioning.DeviceProvisioner
+import com.yayacash.engine.provisioning.PermissionInventory
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class SetupUiState(
     val step: Int = 0,
-    val generatedApiKey: String = "",
+    val connecting: Boolean = false,
+    val tenantId: String = "",
+    val connectError: String? = null,
+    val missingPermissions: List<String> = emptyList(),
     val isComplete: Boolean = false,
-    val yayaCashUrl: String = "https://yaya.cash",
-    val yayaCashUserId: String = "",
-    val yayaCashPassword: String = "",
-    val yayaCashLoading: Boolean = false,
-    val yayaCashError: String? = null,
-    @StringRes val yayaCashSuccess: Int? = null,
-    val yayaCashSkipped: Boolean = false,
-)
+) {
+    val connected: Boolean get() = tenantId.isNotBlank()
+}
 
 @HiltViewModel
 class SetupViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val apiKeyDao: ApiKeyDao,
-    private val idGenerator: IdGenerator,
     private val settings: SettingsRepository,
-    private val yayaCashClient: YayaCashClient,
+    private val provisioner: DeviceProvisioner,
 ) : ViewModel() {
 
     companion object {
         private const val TAG = "SetupViewModel"
+        const val TOTAL_STEPS = 5
     }
 
     private val _state = MutableStateFlow(SetupUiState())
-    val state: StateFlow<SetupUiState> = _state
+    val state: StateFlow<SetupUiState> = _state.asStateFlow()
 
-    fun nextStep() {
-        _state.value = _state.value.copy(step = _state.value.step + 1)
-    }
+    fun nextStep() = _state.update { it.copy(step = it.step + 1) }
 
-    fun generateApiKey() {
-        viewModelScope.launch {
-            val rawKey = idGenerator.apiKeySecret()
-            val hash = ApiKeyAuth.hashKey(rawKey)
-            val entity = ApiKeyEntity(
-                id = idGenerator.apiKeyId(),
-                name = context.getString(R.string.apikey_default_name),
-                keyHash = hash,
-                keyPrefix = rawKey.take(12) + "..."
-            )
-            apiKeyDao.insert(entity)
-            _state.value = _state.value.copy(generatedApiKey = rawKey)
-        }
-    }
-
-
-    fun setYayaCashUrl(url: String) { _state.value = _state.value.copy(yayaCashUrl = url) }
-    fun setYayaCashUserId(userId: String) { _state.value = _state.value.copy(yayaCashUserId = userId) }
-    fun setYayaCashPassword(password: String) { _state.value = _state.value.copy(yayaCashPassword = password) }
-
-    fun registerAndEnroll(deviceId: String, deviceName: String) {
-        val s = _state.value
-        if (s.yayaCashLoading) return
-        _state.value = s.copy(yayaCashLoading = true, yayaCashError = null, yayaCashSuccess = null)
+    /**
+     * Register, enroll and report — with nothing typed.
+     *
+     * Idempotent, so the retry button and a background run from the foreground
+     * service cannot produce two accounts for one handset.
+     */
+    fun connect() {
+        if (_state.value.connecting) return
+        _state.update { it.copy(connecting = true, connectError = null) }
 
         viewModelScope.launch {
-            try {
-                val regResult = yayaCashClient.register(s.yayaCashUrl, s.yayaCashUserId, s.yayaCashPassword)
-                if (regResult.isFailure) {
-                    val msg = regResult.exceptionOrNull()?.message ?: context.getString(R.string.enroll_register_failed)
-                    _state.value = _state.value.copy(yayaCashLoading = false, yayaCashError = msg)
-                    return@launch
-                }
-                val auth = regResult.getOrThrow()
-
-                val enrollResult = yayaCashClient.enroll(s.yayaCashUrl, auth.apiKey, deviceId, deviceName)
-                if (enrollResult.isFailure) {
-                    settings.setYayaCashConfig(s.yayaCashUrl, s.yayaCashUserId, auth.apiKey, "")
-                    val msg = context.getString(
-                        R.string.enroll_register_partial,
-                        enrollResult.exceptionOrNull()?.message ?: ""
-                    )
-                    _state.value = _state.value.copy(yayaCashLoading = false, yayaCashError = msg)
-                    return@launch
-                }
-                val enroll = enrollResult.getOrThrow()
-
-                settings.setYayaCashConfig(s.yayaCashUrl, s.yayaCashUserId, auth.apiKey, enroll.tenantId)
-                Log.i(TAG, "Registered + enrolled: userId=${auth.userId} tenantId=${enroll.tenantId}")
-                _state.value = _state.value.copy(
-                    yayaCashLoading = false,
-                    yayaCashSuccess = R.string.enroll_register_ok,
-                )
-            } catch (e: Exception) {
-                Log.e(TAG, "Register+enroll error", e)
-                _state.value = _state.value.copy(
-                    yayaCashLoading = false,
-                    yayaCashError = e.message ?: context.getString(R.string.error_unexpected),
+            val result = provisioner.ensureProvisioned()
+            _state.update { st ->
+                result.fold(
+                    onSuccess = { st.copy(connecting = false, tenantId = it.tenantId, connectError = null) },
+                    onFailure = { e ->
+                        Log.e(TAG, "Provisioning failed", e)
+                        st.copy(connecting = false, connectError = e.message ?: "No se pudo conectar")
+                    },
                 )
             }
         }
     }
 
-    fun loginAndEnroll(deviceId: String, deviceName: String) {
-        val s = _state.value
-        if (s.yayaCashLoading) return
-        _state.value = s.copy(yayaCashLoading = true, yayaCashError = null, yayaCashSuccess = null)
-
-        viewModelScope.launch {
-            try {
-                val loginResult = yayaCashClient.login(s.yayaCashUrl, s.yayaCashUserId, s.yayaCashPassword)
-                if (loginResult.isFailure) {
-                    val msg = loginResult.exceptionOrNull()?.message ?: context.getString(R.string.enroll_login_failed)
-                    _state.value = _state.value.copy(yayaCashLoading = false, yayaCashError = msg)
-                    return@launch
-                }
-                val auth = loginResult.getOrThrow()
-
-                val enrollResult = yayaCashClient.enroll(s.yayaCashUrl, auth.apiKey, deviceId, deviceName)
-                if (enrollResult.isFailure) {
-                    settings.setYayaCashConfig(s.yayaCashUrl, s.yayaCashUserId, auth.apiKey, "")
-                    val msg = context.getString(
-                        R.string.enroll_login_partial,
-                        enrollResult.exceptionOrNull()?.message ?: ""
-                    )
-                    _state.value = _state.value.copy(yayaCashLoading = false, yayaCashError = msg)
-                    return@launch
-                }
-                val enroll = enrollResult.getOrThrow()
-
-                settings.setYayaCashConfig(s.yayaCashUrl, s.yayaCashUserId, auth.apiKey, enroll.tenantId)
-                Log.i(TAG, "Logged in + enrolled: userId=${auth.userId} tenantId=${enroll.tenantId}")
-                _state.value = _state.value.copy(
-                    yayaCashLoading = false,
-                    yayaCashSuccess = R.string.enroll_login_ok,
-                )
-            } catch (e: Exception) {
-                Log.e(TAG, "Login+enroll error", e)
-                _state.value = _state.value.copy(
-                    yayaCashLoading = false,
-                    yayaCashError = e.message ?: context.getString(R.string.error_unexpected),
-                )
-            }
-        }
+    /** Re-read what the phone granted while the merchant was in Settings. */
+    fun refreshPermissions() {
+        _state.update { it.copy(missingPermissions = PermissionInventory.missing(context)) }
     }
 
-    fun skipYayaCash() {
-        _state.value = _state.value.copy(yayaCashSkipped = true)
-        nextStep()
-    }
-
+    /**
+     * Finish. The last capability report goes out here, because permissions
+     * granted during setup are the whole point of the flow and the backend
+     * should know the outcome before the merchant walks away from the phone.
+     */
     fun completeSetup() {
-        _state.value = _state.value.copy(isComplete = true)
+        viewModelScope.launch {
+            settings.setSetupComplete(true)
+            runCatching { provisioner.reportCapabilities() }
+            _state.update { it.copy(isComplete = true) }
+        }
     }
 }

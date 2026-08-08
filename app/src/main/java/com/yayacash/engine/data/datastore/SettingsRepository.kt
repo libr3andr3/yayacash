@@ -1,6 +1,7 @@
 package com.yayacash.engine.data.datastore
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -28,6 +29,25 @@ class SettingsRepository @Inject constructor(
         val AGENTE_TOKEN = stringPreferencesKey("agente_token")
         val AGENTE_TENANT_ID = stringPreferencesKey("agente_tenant_id")
         val AGENTE_PHONE = stringPreferencesKey("agente_phone")
+
+        /**
+         * The password this phone made up for itself. Nobody types it: the app
+         * registers its own account on first run. It has to be kept, because
+         * re-registering the same userId is refused and logging back in is the
+         * only way to recover the account after the app is reinstalled.
+         */
+        val DEVICE_SECRET = stringPreferencesKey("device_secret")
+
+        /**
+         * Set only when the merchant has walked the permission flow to the end.
+         *
+         * Not derivable from "does an API key exist": the phone provisions itself
+         * in the background, so a key appears within seconds of first launch. Using
+         * that as the signal sent a merchant who had never granted notification
+         * access straight to the dashboard, which is exactly how a terminal ends up
+         * live and deaf.
+         */
+        val SETUP_COMPLETE = booleanPreferencesKey("setup_complete")
     }
 
     data class HeartbeatConfig(
@@ -117,6 +137,23 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.AGENTE_TENANT_ID] = tenantId
             prefs[Keys.AGENTE_PHONE] = phone
         }
+    }
+
+    suspend fun currentDeviceSecret(): String =
+        context.dataStore.data.first()[Keys.DEVICE_SECRET].orEmpty()
+
+    suspend fun setDeviceSecret(secret: String) {
+        context.dataStore.edit { prefs -> prefs[Keys.DEVICE_SECRET] = secret }
+    }
+
+    val setupComplete: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.SETUP_COMPLETE] == true
+    }
+
+    suspend fun isSetupComplete(): Boolean = setupComplete.first()
+
+    suspend fun setSetupComplete(complete: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.SETUP_COMPLETE] = complete }
     }
 
     suspend fun clearAgenteAuth() {

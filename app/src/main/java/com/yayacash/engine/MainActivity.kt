@@ -22,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.rememberNavController
 import com.yayacash.engine.data.datastore.SettingsRepository
-import com.yayacash.engine.data.local.db.ApiKeyDao
 import com.yayacash.engine.service.YayaCashForegroundService
 import com.yayacash.engine.ui.navigation.YayaCashNavGraph
 import com.yayacash.engine.ui.theme.YayaCashTheme
@@ -34,7 +33,6 @@ import javax.inject.Inject
 @AndroidEntryPoint(ComponentActivity::class)
 class MainActivity : Hilt_MainActivity() {
 
-    @Inject lateinit var apiKeyDao: ApiKeyDao
     @Inject lateinit var settings: SettingsRepository
 
     private val requestNotificationPermission =
@@ -62,9 +60,14 @@ class MainActivity : Hilt_MainActivity() {
                             Intent(this@MainActivity, YayaCashForegroundService::class.java)
                         )
                         try {
-                            val done = withContext(Dispatchers.IO) {
-                                apiKeyDao.countActive() > 0 || settings.currentYayaCashConfig().isEnrolled
-                            }
+                            // Only the explicit flag, set when the merchant walks
+                            // the permission flow to the end. It used to be "does
+                            // an API key exist", but the phone now provisions
+                            // itself in the background — that key appears seconds
+                            // after first launch and would send a merchant who had
+                            // never granted notification access straight to the
+                            // dashboard of a terminal that cannot hear anything.
+                            val done = withContext(Dispatchers.IO) { settings.isSetupComplete() }
                             Log.d("YayaCash", "Setup check: complete=$done")
                             isSetupComplete = done
                         } catch (e: Exception) {

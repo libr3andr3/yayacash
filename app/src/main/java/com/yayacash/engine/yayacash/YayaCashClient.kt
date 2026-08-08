@@ -78,6 +78,33 @@ data class SessionInfo(
     val status: String,
 )
 
+/**
+ * What this handset can currently do, as the backend sees it.
+ *
+ * Sent on every provisioning run and every service start, so a terminal that was
+ * granted notification access and then had it revoked — an OEM cleanup, a factory
+ * reset, a curious merchant — shows up as deaf in the fleet instead of looking
+ * healthy right up until a payment goes missing.
+ */
+@Serializable
+data class CapabilityReportRequest(
+    val deviceId: String,
+    val deviceName: String,
+    val appVersion: String,
+    val versionCode: Int,
+    val flavor: String,
+    val androidSdk: Int,
+    val permissions: Map<String, Boolean>,
+)
+
+@Serializable
+data class CapabilityReportResponse(
+    val ok: Boolean = false,
+    val tenantId: String? = null,
+    val operational: Boolean = false,
+    val missing: List<String> = emptyList(),
+)
+
 
 @Singleton
 class YayaCashClient @Inject constructor() {
@@ -216,6 +243,37 @@ class YayaCashClient @Inject constructor() {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Notify payment error", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun reportCapabilities(
+        baseUrl: String,
+        apiKey: String,
+        report: CapabilityReportRequest,
+    ): Result<CapabilityReportResponse> = withContext(Dispatchers.IO) {
+        try {
+            val body = json.encodeToString(report)
+            val req = Request.Builder()
+                .url("$baseUrl/api/devices/capabilities")
+                .header("Authorization", "Bearer $apiKey")
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .build()
+
+            client.newCall(req).execute().use { resp ->
+                val text = resp.body?.string() ?: ""
+                if (resp.isSuccessful) {
+                    val data = json.decodeFromString<CapabilityReportResponse>(text)
+                    Log.i(TAG, "Capabilities reported: operational=${data.operational}" +
+                        if (data.missing.isEmpty()) "" else " missing=${data.missing}")
+                    Result.success(data)
+                } else {
+                    Log.w(TAG, "Capability report failed HTTP ${resp.code}: $text")
+                    Result.failure(Exception(extractError(text, resp.code)))
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Capability report error", e)
             Result.failure(e)
         }
     }

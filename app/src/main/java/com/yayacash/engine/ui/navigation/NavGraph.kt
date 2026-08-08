@@ -7,21 +7,26 @@ import androidx.navigation.compose.composable
 import com.yayacash.engine.ui.screens.capabilities.CapabilitiesScreen
 import com.yayacash.engine.ui.screens.dashboard.DashboardScreen
 import com.yayacash.engine.ui.screens.logs.LogScreen
-import com.yayacash.engine.ui.screens.onboarding.OnboardingScreen
 import com.yayacash.engine.ui.screens.settings.SettingsScreen
 import com.yayacash.engine.ui.screens.setup.SetupScreen
-import com.yayacash.engine.ui.screens.whatsapp.WhatsAppScreen
 
 enum class Screen(val route: String) {
     Setup("setup"),
-    Onboarding("onboarding"),
     Dashboard("dashboard"),
     Logs("logs"),
     Settings("settings"),
-    WhatsApp("whatsapp"),
     Capabilities("capabilities")
 }
 
+/**
+ * First run goes straight to permissions.
+ *
+ * There used to be a business-onboarding funnel in front of setup — plan, login,
+ * RUC, products, delivery — and it handed over to setup only at the very end. A
+ * merchant who did not finish it never reached the notification-access toggle,
+ * which is the one permission the terminal cannot work without. The funnel and
+ * every login form it contained are gone; the phone enrolls itself.
+ */
 @Composable
 fun YayaCashNavGraph(
     navController: NavHostController,
@@ -29,21 +34,8 @@ fun YayaCashNavGraph(
 ) {
     NavHost(
         navController = navController,
-        startDestination = if (isSetupComplete) Screen.Dashboard.route else Screen.Onboarding.route
+        startDestination = if (isSetupComplete) Screen.Dashboard.route else Screen.Setup.route
     ) {
-        composable(Screen.Onboarding.route) {
-            // Onboarding collects the business; setup grants the permissions.
-            // These used to be one flow, and when onboarding was added in front
-            // it jumped straight to the dashboard, orphaning setup entirely — so
-            // a new merchant was never asked for notification-listener access and
-            // ended up with a payment terminal that could not read a single
-            // payment. Onboarding hands over to setup, which finishes the job.
-            OnboardingScreen(onComplete = {
-                navController.navigate(Screen.Setup.route) {
-                    popUpTo(Screen.Onboarding.route) { inclusive = true }
-                }
-            })
-        }
         composable(Screen.Setup.route) {
             SetupScreen(onSetupComplete = {
                 navController.navigate(Screen.Dashboard.route) {
@@ -55,7 +47,6 @@ fun YayaCashNavGraph(
             DashboardScreen(
                 onNavigateToLogs = { navController.navigate(Screen.Logs.route) },
                 onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
-                onNavigateToWhatsApp = { navController.navigate(Screen.WhatsApp.route) },
                 onNavigateToCapabilities = { navController.navigate(Screen.Capabilities.route) }
             )
         }
@@ -64,9 +55,6 @@ fun YayaCashNavGraph(
         }
         composable(Screen.Settings.route) {
             SettingsScreen(onBack = { navController.popBackStack() })
-        }
-        composable(Screen.WhatsApp.route) {
-            WhatsAppScreen(onBack = { navController.popBackStack() })
         }
         composable(Screen.Capabilities.route) {
             CapabilitiesScreen(onBack = { navController.popBackStack() })

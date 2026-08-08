@@ -217,6 +217,100 @@ api.post("/tenants/enroll", authMiddleware, (req, res) => {
   });
 });
 
+// ────────── device capabilities ──────────
+
+/** The permission whose absence makes a terminal useless, whatever else it has. */
+const REQUIRED_CAPABILITY = "NOTIFICATION_LISTENER";
+
+/**
+ * What a phone can currently do.
+ *
+ * Sent unprompted on every provisioning run and every service start, so the
+ * fleet view reflects revocations rather than only the state at enrollment. One
+ * row per tenant, overwritten each time — the useful question is "can this
+ * terminal take a payment right now", not "what did it look like in March".
+ */
+api.post("/devices/capabilities", authMiddleware, (req, res) => {
+  if (!req.tenantId) {
+    res.status(400).json({
+      error: { type: "invalid_request", message: "No active tenant. Enroll a device first." },
+    });
+    return;
+  }
+
+  const { deviceId, deviceName, appVersion, versionCode, flavor, androidSdk, permissions } =
+    req.body as {
+      deviceId?: string;
+      deviceName?: string;
+      appVersion?: string;
+      versionCode?: number;
+      flavor?: string;
+      androidSdk?: number;
+      permissions?: Record<string, unknown>;
+    };
+
+  if (!permissions || typeof permissions !== "object" || Array.isArray(permissions)) {
+    res.status(400).json({ error: { type: "invalid_request", message: "permissions object required" } });
+    return;
+  }
+
+  // Coerce to a flat name → boolean map and bound it. A phone reporting a
+  // thousand keys is broken or hostile; either way it does not get to decide
+  // how much of our disk one row uses.
+  const clean: Record<string, boolean> = {};
+  for (const [name, granted] of Object.entries(permissions).slice(0, 64)) {
+    const key = assertIdentifier(name, 64);
+    if (key) clean[key] = granted === true;
+  }
+
+  const missing = Object.entries(clean)
+    .filter(([, granted]) => !granted)
+    .map(([name]) => name)
+    .sort();
+
+  // Explicitly false, not "not missing": a report that never mentions the
+  // listener is a report we cannot read as healthy.
+  const operational = clean[REQUIRED_CAPABILITY] === true;
+
+  db.prepare(
+    `INSERT INTO device_capabilities
+       (tenant_id, device_id, device_name, app_version, version_code, flavor,
+        android_sdk, operational, permissions, missing, reported_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(tenant_id) DO UPDATE SET
+       device_id = excluded.device_id,
+       device_name = excluded.device_name,
+       app_version = excluded.app_version,
+       version_code = excluded.version_code,
+       flavor = excluded.flavor,
+       android_sdk = excluded.android_sdk,
+       operational = excluded.operational,
+       permissions = excluded.permissions,
+       missing = excluded.missing,
+       reported_at = excluded.reported_at`,
+  ).run(
+    req.tenantId,
+    assertIdentifier(deviceId, 64),
+    sanitizeText(deviceName, 64),
+    sanitizeText(appVersion, 32),
+    Number.isInteger(versionCode) ? versionCode : null,
+    sanitizeText(flavor, 32),
+    Number.isInteger(androidSdk) ? androidSdk : null,
+    operational ? 1 : 0,
+    JSON.stringify(clean),
+    missing.join(","),
+    Date.now(),
+  );
+
+  if (!operational) {
+    console.warn(
+      `[capabilities] tenant=${req.tenantId} is NOT operational — missing ${missing.join(", ") || "unknown"}`,
+    );
+  }
+
+  res.json({ ok: true, tenantId: req.tenantId, operational, missing });
+});
+
 // ────────── tenant info ──────────
 
 api.get("/tenants/me", authMiddleware, (req, res) => {
@@ -239,7 +333,25 @@ api.get("/tenants/me", authMiddleware, (req, res) => {
     )
     .all(req.userId);
 
-  res.json({ user, tenants, machines });
+  const capabilities = req.tenantId
+    ? (db
+        .prepare("SELECT * FROM device_capabilities WHERE tenant_id = ?")
+        .get(req.tenantId) as Record<string, unknown> | undefined)
+    : undefined;
+
+  res.json({
+    user,
+    tenants,
+    machines,
+    device: capabilities
+      ? {
+          ...capabilities,
+          operational: capabilities.operational === 1,
+          permissions: JSON.parse(String(capabilities.permissions)),
+          missing: String(capabilities.missing).split(",").filter(Boolean),
+        }
+      : null,
+  });
 });
 
 // ────────── payments ──────────
