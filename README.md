@@ -289,12 +289,14 @@ See [docs/API.md](docs/API.md) for the YayaCash Android HTTP API.
 |---|---|---|
 | Yape | Peru | PEN |
 | Plin | Peru | PEN |
-| Nequi | Colombia | COP |
-| Daviplata | Colombia | COP |
-| Pix (Nubank, Itau, Bradesco, Inter) | Brazil | BRL |
-| MercadoPago | Mexico, Argentina, Chile | MXN/ARS/CLP |
-| CoDi / DiMo | Mexico | MXN |
 | Zelle | USA | USD |
+
+Three, deliberately. The Colombian, Mexican and Brazilian parsers were written
+against notification wording nobody here had seen on a real handset, and the
+backend rejected half of their wallet names anyway. WhatsApp, Instagram and
+Telegram were never wallets at all — they scanned chat messages for somebody
+claiming to have paid. A payments terminal reads banking notifications and
+nothing else.
 
 ## P2P transfers
 

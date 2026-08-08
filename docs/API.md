@@ -235,15 +235,9 @@ Hash the **raw bytes** of the request body, not a re-serialized JSON. If your fr
 |---|---|---|
 | `YAPE` | Yape | Peru |
 | `PLIN` | Plin | Peru |
-| `NEQUI` | Nequi | Colombia |
-| `DAVIPLATA` | Daviplata | Colombia |
-| `MERCADOPAGO_MX` | MercadoPago | Mexico |
-| `CODI_DIMO` | CoDi/DiMo | Mexico |
-| `PIX_NUBANK` `PIX_ITAU` `PIX_BRADESCO` `PIX_INTER` | Pix (per bank) | Brazil |
-| `MERCADOPAGO_AR` | MercadoPago | Argentina |
-| `MERCADOPAGO_CL` | MercadoPago | Chile |
+| `ZELLE` | Zelle | USA |
 
-Currency is fixed per wallet (PEN for Peru, COP for Colombia, etc). All amounts are in the smallest unit (`smallestUnitFactor=100` for everything except CLP which is whole pesos).
+Currency is fixed per wallet: PEN for Yape and Plin, USD for Zelle. All amounts are in the smallest unit (cents).
 
 ## Worked example: WhatsApp access for agente.ceo
 

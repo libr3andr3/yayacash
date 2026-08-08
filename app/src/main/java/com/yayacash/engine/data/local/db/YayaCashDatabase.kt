@@ -30,7 +30,13 @@ import com.yayacash.engine.hooks.AutoHookEntity
         TransferEntity::class,
         AutoHookEntity::class
     ],
-    version = 4,
+    // 5: the wallet list dropped to Yape, Plin and Zelle. Rows written by an
+    // older build still name PIX_NUBANK or WHATSAPP, and Room turns an enum
+    // column back into a value with valueOf — which throws on a name that no
+    // longer exists, taking the dashboard down on read. The version bump lets
+    // fallbackToDestructiveMigration clear them. Local history is lost; the
+    // backend keeps every payment it was told about.
+    version = 5,
     exportSchema = true
 )
 abstract class YayaCashDatabase : RoomDatabase() {

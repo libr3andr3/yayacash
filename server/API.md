@@ -165,7 +165,7 @@ Called by the YayaPay Android app when a wallet payment is detected and matched.
 |---|---|---|
 | `amount` | yes | Smallest currency unit (centimos for PEN) |
 | `currency` | yes | `PEN`, `COP`, `MXN`, `BRL`, `ARS`, `CLP` |
-| `wallet` | yes | `YAPE`, `PLIN`, `NEQUI`, etc. |
+| `wallet` | yes | `YAPE`, `PLIN`, `ZELLE` |
 | `senderName` | no | Name from the wallet notification |
 | `description` | no | Free-text |
 | `clientReferenceId` | no | Your reference |

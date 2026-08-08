@@ -13,29 +13,24 @@ enum class PaymentIntentStatus {
     EXPIRED
 }
 
+/**
+ * The wallets this build can read.
+ *
+ * Three, on purpose. Nequi, Daviplata, Mercado Pago and the four Pix banks were
+ * written against notification formats nobody here has ever seen on a real
+ * handset, and the backend's allowlist rejected half of them anyway. The
+ * messenger "wallets" — WhatsApp, Instagram, Telegram — read chat messages
+ * looking for somebody claiming to have paid, which is not a payment and has no
+ * place in a payments terminal.
+ *
+ * Every name here is on the backend's allowlist, so anything this app can parse
+ * is something the backend will accept.
+ */
 @Serializable
 enum class WalletType(val displayName: String, val country: String) {
     YAPE("Yape", "PE"),
     PLIN("Plin", "PE"),
-    NEQUI("Nequi", "CO"),
-    DAVIPLATA("Daviplata", "CO"),
-    MERCADOPAGO_MX("Mercado Pago", "MX"),
-    CODI_DIMO("CoDi/DiMo", "MX"),
-    PIX_NUBANK("PIX (Nubank)", "BR"),
-    PIX_ITAU("PIX (Itau)", "BR"),
-    PIX_BRADESCO("PIX (Bradesco)", "BR"),
-    PIX_INTER("PIX (Inter)", "BR"),
-    MERCADOPAGO_AR("Mercado Pago", "AR"),
-    MERCADOPAGO_CL("Mercado Pago", "CL"),
-    ZELLE("Zelle", "US"),
-    WHATSAPP("WhatsApp", "GLOBAL"),
-    INSTAGRAM("Instagram", "GLOBAL"),
-    TELEGRAM("Telegram", "GLOBAL");
-
-    val isPix: Boolean get() = name.startsWith("PIX_")
-    val isMercadoPago: Boolean get() = name.startsWith("MERCADOPAGO_")
-
-    val isMessenger: Boolean get() = this == WHATSAPP || this == INSTAGRAM || this == TELEGRAM
+    ZELLE("Zelle", "US");
 }
 
 @Serializable

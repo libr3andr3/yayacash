@@ -1,21 +1,9 @@
 // Mirror of the Kotlin DTOs in app/src/main/java/com/yayapay/engine/server/dto/.
 // Keep these in sync if you change the wire shapes.
 
-export type WalletType =
-  | "YAPE"
-  | "PLIN"
-  | "NEQUI"
-  | "DAVIPLATA"
-  | "MERCADOPAGO_MX"
-  | "CODI_DIMO"
-  | "PIX_NUBANK"
-  | "PIX_ITAU"
-  | "PIX_BRADESCO"
-  | "PIX_INTER"
-  | "MERCADOPAGO_AR"
-  | "MERCADOPAGO_CL";
+export type WalletType = "YAPE" | "PLIN" | "ZELLE";
 
-export type Currency = "PEN" | "COP" | "MXN" | "BRL" | "ARS" | "CLP";
+export type Currency = "PEN" | "USD";
 
 export type PaymentIntentStatus =
   | "created"
