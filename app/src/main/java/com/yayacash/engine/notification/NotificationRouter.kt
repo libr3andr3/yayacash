@@ -6,7 +6,6 @@ import android.util.Log
 import com.yayacash.engine.data.local.db.WalletNotificationDao
 import com.yayacash.engine.data.model.WalletNotificationEntity
 import com.yayacash.engine.engine.PaymentMatchingEngine
-import com.yayacash.engine.hooks.AutoHookManager
 import com.yayacash.engine.wallet.WalletRegistry
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -17,7 +16,6 @@ class NotificationRouter @Inject constructor(
     private val deduplicationManager: DeduplicationManager,
     private val walletNotificationDao: WalletNotificationDao,
     private val paymentMatchingEngine: PaymentMatchingEngine,
-    private val hookManager: AutoHookManager,
 ) {
     companion object { private const val TAG = "NotificationRouter" }
 
@@ -28,9 +26,6 @@ class NotificationRouter @Inject constructor(
      *   window and asks whether we ever handled this text before.
      */
     suspend fun route(sbn: StatusBarNotification, replay: Boolean = false) {
-        // Always process hooks — notifications with or without wallet providers
-        try { hookManager.processNotification(sbn) } catch (e: Exception) { Log.w(TAG, "Hook error", e) }
-
         val providers = walletRegistry.getByPackage(sbn.packageName)
         if (providers.isEmpty()) { Log.d(TAG, "No providers for ${sbn.packageName}"); return }
 

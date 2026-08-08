@@ -2,6 +2,12 @@
 
 Pagos que activan máquinas. YayaCash convierte cualquier Android en un punto de cobro. Tus clientes pagan con Yape, Plin, Nequi o Pix y tus máquinas expendedoras (ESP32) se activan al instante.
 
+> **Scope:** this repo is payments only. The notification/messaging **agent**
+> (inline reply across chat apps + automation hooks) was split out into
+> [yaya-agent](https://github.com/libr3andr3/yaya-agent) (`tech.yaya.agent`). The
+> two apps share no code and can run on the same handset — YayaCash binds port
+> 8080, the agent binds 8081.
+
 ```
 Customer pays via wallet app (Yape/Plin/Nequi/Pix)
         ↓

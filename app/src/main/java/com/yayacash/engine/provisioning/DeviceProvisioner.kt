@@ -122,7 +122,7 @@ class DeviceProvisioner @Inject constructor(
             deviceName = deviceName(),
             appVersion = BuildConfig.VERSION_NAME,
             versionCode = BuildConfig.VERSION_CODE,
-            flavor = BuildConfig.FLAVOR,
+            flavor = "cash",
             androidSdk = Build.VERSION.SDK_INT,
             permissions = PermissionInventory.report(context),
         )
