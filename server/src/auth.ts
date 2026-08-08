@@ -22,11 +22,9 @@ function resolveTenant(userId: string): string | undefined {
 }
 
 /**
- * Returns the whole decoded payload, not a user id.
- *
- * It was changed to do this so `resolveOrProvisionSso` could read the `phone`
- * claim off an agente.ceo token. See the WARNING on `webAuth` — the cookie
- * branch was never updated to match and still treats this as a string.
+ * Returns the whole decoded payload, not a user id — `resolveJwtUser` needs the
+ * `phone` claim, not just the subject. Always run the result through
+ * `resolveJwtUser`; never treat it as a string.
  */
 function tryJwt(token: string): JwtPayload | null {
   const payload = verifyJwt(token);
@@ -49,13 +47,42 @@ function tryApiKey(raw: string): string | null {
 }
 
 /**
+ * Turn a verified JWT into a user id.
+ *
+ * Two kinds of token reach this function and they are NOT interchangeable:
+ *
+ *   - agente.ceo SSO tokens carry a `phone` claim and MAY provision a new
+ *     yaya.cash account, so one yaya identity works across every app.
+ *   - Tokens this service issues itself (/auth/login, /auth/web-login) carry a
+ *     `userId` and no phone. They must resolve to an account that ALREADY
+ *     exists and must never provision one.
+ *
+ * Both are signed with the same JWT_SECRET, so the claim is what separates
+ * them, not the signature.
+ *
+ * History: this used to be phone-only, and returned null for everything else —
+ * which meant every token this service handed out authenticated nothing. The
+ * dashboard logged in and then failed every call, and any client that fell back
+ * from register to login was locked out. Fixed 2026-08-08.
+ */
+function resolveJwtUser(payload: JwtPayload): string | null {
+  if (payload.phone) return resolveOrProvisionSso(payload);
+
+  const uid = payload.userId;
+  if (typeof uid !== "string" || !uid) return null;
+
+  // Existing, active accounts only. A self-issued token is proof of a past
+  // login, not authority to create an account.
+  const row = db.prepare("SELECT user_id FROM users WHERE user_id = ? AND active = 1").get(uid) as
+    | { user_id: string }
+    | undefined;
+  return row?.user_id ?? null;
+}
+
+/**
  * SSO: an agente.ceo-issued JWT (phone + OTC over WhatsApp, shared JWT_SECRET)
  * maps to a yaya.cash account BY PHONE. Lazy-provisions on first use so one
  * yaya identity works across every app.
- *
- * A token WITHOUT a `phone` claim resolves to null. Every JWT this service
- * issues itself — from /auth/login and /auth/web-login — is exactly that, so
- * none of them can authenticate. See the WARNING on `webAuth`.
  */
 function resolveOrProvisionSso(payload: JwtPayload): string | null {
   const phone = payload.phone as string | undefined;
@@ -100,12 +127,15 @@ export function apiKeyAuth(req: Request, res: Response, next: NextFunction): voi
     return;
   }
 
+  // Raw API key first. A `ysk_` key short-circuits here and never reaches the
+  // JWT branch — which is why every phone in the field is unaffected by
+  // anything below it.
   const raw = header.slice(7);
   const userId =
     tryApiKey(raw) ||
     (() => {
       const p = tryJwt(raw);
-      return p ? resolveOrProvisionSso(p) : null;
+      return p ? resolveJwtUser(p) : null;
     })();
 
   if (!userId) {
@@ -121,36 +151,20 @@ export function apiKeyAuth(req: Request, res: Response, next: NextFunction): voi
 /**
  * Web auth — cookie first, then Bearer (JWT or API key).
  *
- * ┌─ WARNING — BOTH BRANCHES ARE BROKEN FOR A JWT, AS DEPLOYED ────────────┐
- * │                                                                        │
- * │ Cookie branch: `tryJwt` returns the decoded PAYLOAD OBJECT, and this   │
- * │ code treats it as a user id string. It gets assigned to req.userId and │
- * │ passed to resolveTenant(), where better-sqlite3 rejects an object as a │
- * │ bind parameter and throws — the request 500s.                          │
- * │                                                                        │
- * │ Bearer branch: a JWT this service issued has no `phone` claim, so      │
- * │ resolveOrProvisionSso() returns null and the request 401s.             │
- * │                                                                        │
- * │ Net effect on production: /auth/web-login hands the dashboard a token  │
- * │ that no route will accept, so every dashboard call fails (500 with the │
- * │ cookie, 401 without it). A raw `ysk_` API key works fine on both       │
- * │ branches — which is the only reason the Android app still works.       │
- * │                                                                        │
- * │ Reproduced 2026-08-08 by running this build against a scratch DB.      │
- * │ Left as-is so this source matches the deployed dist/ byte for byte in  │
- * │ behaviour. Fixing it means returning payload.userId in the cookie      │
- * │ branch — and redeploying.                                              │
- * └────────────────────────────────────────────────────────────────────────┘
+ * The cookie branch used to pass the decoded payload OBJECT where a user id
+ * string was expected. better-sqlite3 rejects an object as a bind parameter, so
+ * resolveTenant() threw and every dashboard request 500'd. Both branches now go
+ * through resolveJwtUser(), which always returns a string or null.
  */
 export function webAuth(req: Request, res: Response, next: NextFunction): void {
   // 1. Cookie
   const cookieToken = req.cookies?.yaya_session;
   if (cookieToken) {
-    const userId = tryJwt(cookieToken);
+    const payload = tryJwt(cookieToken);
+    const userId = payload ? resolveJwtUser(payload) : null;
     if (userId) {
-      // Faithful to the deployed build: an object lands in both of these.
-      req.userId = userId as unknown as string;
-      req.tenantId = resolveTenant(userId as unknown as string);
+      req.userId = userId;
+      req.tenantId = resolveTenant(userId);
       next();
       return;
     }
@@ -165,7 +179,7 @@ export function webAuth(req: Request, res: Response, next: NextFunction): void {
       tryApiKey(raw) ||
       (() => {
         const p = tryJwt(raw);
-        return p ? resolveOrProvisionSso(p) : null;
+        return p ? resolveJwtUser(p) : null;
       })();
     if (userId) {
       req.userId = userId;
