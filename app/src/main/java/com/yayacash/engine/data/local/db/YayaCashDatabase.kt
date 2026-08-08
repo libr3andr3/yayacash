@@ -9,11 +9,6 @@ import com.yayacash.engine.data.model.WalletEntity
 import com.yayacash.engine.data.model.WalletNotificationEntity
 import com.yayacash.engine.data.model.WebhookDeliveryEntity
 import com.yayacash.engine.data.model.WebhookEndpointEntity
-import com.yayacash.engine.data.model.onboarding.BusinessEntity
-import com.yayacash.engine.data.model.onboarding.DeliveryEntity
-import com.yayacash.engine.data.model.onboarding.LocationEntity
-import com.yayacash.engine.data.model.onboarding.ProductEntity
-import com.yayacash.engine.hooks.AutoHookEntity
 
 @Database(
     entities = [
@@ -22,13 +17,8 @@ import com.yayacash.engine.hooks.AutoHookEntity
         WebhookEndpointEntity::class,
         WebhookDeliveryEntity::class,
         ApiKeyEntity::class,
-        BusinessEntity::class,
-        LocationEntity::class,
-        ProductEntity::class,
-        DeliveryEntity::class,
         WalletEntity::class,
-        TransferEntity::class,
-        AutoHookEntity::class
+        TransferEntity::class
     ],
     // 5: the wallet list dropped to Yape, Plin and Zelle. Rows written by an
     // older build still name PIX_NUBANK or WHATSAPP, and Room turns an enum
@@ -36,7 +26,11 @@ import com.yayacash.engine.hooks.AutoHookEntity
     // longer exists, taking the dashboard down on read. The version bump lets
     // fallbackToDestructiveMigration clear them. Local history is lost; the
     // backend keeps every payment it was told about.
-    version = 5,
+    //
+    // 6: the auto_hooks table left with the agent, and the dead business-
+    // onboarding tables (business/location/product/delivery) were dropped. The
+    // same destructive migration clears them from phones upgrading in place.
+    version = 6,
     exportSchema = true
 )
 abstract class YayaCashDatabase : RoomDatabase() {
@@ -45,6 +39,4 @@ abstract class YayaCashDatabase : RoomDatabase() {
     abstract fun webhookEndpointDao(): WebhookEndpointDao
     abstract fun webhookDeliveryDao(): WebhookDeliveryDao
     abstract fun apiKeyDao(): ApiKeyDao
-    abstract fun onboardingDao(): OnboardingDao
-    abstract fun autoHookDao(): AutoHookDao
 }
